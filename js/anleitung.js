@@ -27,6 +27,7 @@ export class Merker {
 
 /** Die Hinweise an Ort und Stelle. schritte werden nummeriert. */
 export const TIPPS = {
+  symbol: { titel: 'So findest du das Symbol', schritte: ['Geh auf den Startbildschirm und such „Ackerlotse“.', 'Nicht da? Wisch vom unteren Rand nach oben, dann siehst du alle deine Apps. Such dort „Ackerlotse“.', 'Halte das Symbol gedrückt und zieh es auf den Startbildschirm.'], fuss: 'Auch dort nicht? Dann hilft „Symbol fehlt“ hier unten.' },
   startkarte: { titel: 'So geht es am schnellsten', text: 'Tippe auf das Bild von dem Gerät, das gerade dran ist, dann auf „Losfahren“. Auf welcher Fläche du bist und wem sie gehört, merkt die App von selbst.' },
   karteLeer: { titel: 'So trägst du dein erstes Feld ein', schritte: ['Schieb die Karte mit einem Finger, bis du dein Feld siehst. Mit zwei Fingern wird sie größer.', 'Tippe mitten auf dein Feld. Die Grenze ist meistens schon da.', 'Tippe auf „Als Fläche eintragen“ und gib ihm einen Namen.'] },
   karte: { titel: 'Was möchtest du tun?', text: 'Tippe auf eine deiner Flächen, um Steine einzutragen oder dort loszufahren. Eine neue Fläche trägst du ein, indem du auf ein anderes Feld tippst.' },
@@ -67,6 +68,7 @@ export function ersteSchritte(stand, weg = []) {
 
 /** „Wie geht das?“ ziel: was der Knopf darunter öffnet, siehe hilfeBlatt() in app.js */
 export const HILFE = [
+  { id: 'symbol', frage: 'Das App-Symbol fehlt auf dem Handy (Android)', schritte: ['Warte eine Minute. Wisch dann auf dem Startbildschirm vom unteren Rand nach oben und such „Ackerlotse“. Halte das Symbol gedrückt und zieh es auf den Startbildschirm.', 'Auch dort nicht? Öffne den Play Store, such „Chrome“ und tippe auf „Aktualisieren“, falls das dort steht. Manche älteren Versionen von Chrome installieren die App nicht richtig.', 'Öffne danach Ackerlotse in Chrome, tippe oben rechts auf die drei Punkte und auf „Zum Startbildschirm hinzufügen“, dann auf „Installieren“.', 'Klappt es immer noch nicht, wähle dort statt „Installieren“ die Verknüpfung. Die App geht damit genauso, nur steht oben die Adresszeile.', 'Lösch dabei keine Browserdaten. Darin liegen deine Flächen und Steine.'] },
   { frage: 'Wie trage ich eine Fläche ein?', schritte: ['Öffne die Karte und schieb sie mit dem Finger zu deinem Feld.', 'Tippe auf das Feld und dann auf „Als Fläche eintragen“.', 'Gib ihm einen Namen und speichere.', 'Fehlt die Grenze? Dann tippe auf „Selbst einzeichnen“ und setz die Ecken nacheinander.'], ziel: 'karte', knopf: 'Zur Karte' },
   { frage: 'Wie merke ich mir einen Stein?', schritte: ['Tippe auf der Startseite auf „Losfahren“ und fahr wie immer.', 'Triffst du einen Stein, tippe auf den großen Knopf STEIN.', 'Vertippt? „Rückgängig“ steht ein paar Sekunden lang darüber.', 'Liegen viele beieinander, tippe am Anfang auf „Viele Steine“ und am Ende auf „Strecke stoppen“.'], ziel: 'fahren', knopf: 'Losfahren' },
   { frage: 'Kann ich Steine auch ohne Fahren eintragen?', schritte: ['Tippe auf der Karte auf deine Fläche.', 'Wähle „Hindernisse von Hand setzen“.', 'Tippe auf jede Stelle und dann auf „Fertig“.'], ziel: 'karte', knopf: 'Zur Karte' },

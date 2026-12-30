@@ -127,9 +127,10 @@ function willkommen() {
     el('p', 'Du kannst nichts kaputt machen. Auf der Startseite steht immer, was als Nächstes kommt, und unter „Wie geht das?“ findest du Hilfe.'), el('p.matt', 'Kein Konto, kein Passwort. Alles bleibt auf deinem Handy.')], [['Los geht’s', () => { schliesse(); start(); }, 'haupt']]);
 }
 const hilfeKarte = () => knopf([el('b', 'Wie geht das?'), el('span', 'Kurze Anleitungen zu allem, was die App kann')], hilfeBlatt, 'wunschkarte');
-function hilfeBlatt() {
+/** auf: Kennung der Frage, die gleich aufgeklappt ist */
+function hilfeBlatt(auf) {
   const ziele = { karte: () => { schliesse(); if (ort !== 'karte') oeffneKarte(); }, fahren: () => { schliesse(); losfahren(); }, geraete: geraeteBlatt, landwirte: landwirteBlatt, teilen: austauschBlatt, einstellungen };
-  zeige('Wie geht das?', el('div.fragen', HILFE.map((h) => el('details', { name: 'hilfe' }, el('summary', h.frage), el('ol', h.schritte.map((s) => el('li', s))), h.ziel && knopf(h.knopf, ziele[h.ziel], 'tippknopf')))), [['Fertig', schliesse, 'haupt'], ['Frage stellen', () => wunschBlatt()]]);
+  zeige('Wie geht das?', el('div.fragen', HILFE.map((h) => el('details', { name: 'hilfe', open: h.id && h.id === auf }, el('summary', h.frage), el('ol', h.schritte.map((s) => el('li', s))), h.ziel && knopf(h.knopf, ziele[h.ziel], 'tippknopf')))), [['Fertig', schliesse, 'haupt'], ['Frage stellen', () => wunschBlatt()]]);
 }
 
 // ---- Startseite ----
@@ -665,11 +666,25 @@ async function sichere() {
 }
 function installHilfe() {
   if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) return null;
-  if (installieren) return knopf('App installieren', async () => { const p = installieren; installieren = null; await p.prompt(); });
+  if (installieren) return knopf('App installieren', installiere);
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   return el('p', apple ? 'Als App installieren: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.' : 'Als App installieren: im Menü des Browsers „App installieren“ wählen.');
 }
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installieren = e; });
+async function installiere() {
+  const p = installieren; if (!p) return einstellungen();
+  installieren = null; // jede Anfrage gilt nur einmal
+  await p.prompt();
+  if ((await p.userChoice).outcome !== 'accepted') return blatt.firstChild && einstellungen();
+  if (umgebung().system === 'android' && !blatt.querySelector('.installiert')) symbolBlatt(false);
+}
+/** Android legt das Symbol oft nur zu den anderen Apps statt auf den Startbildschirm, und das erst nach einer Weile. */
+function symbolBlatt(fertig) {
+  zeige(fertig ? 'Die App ist installiert' : 'Die App wird installiert', el('div.installiert', el('p', fertig ? 'Ab jetzt öffnest du Ackerlotse über das Symbol, wie jede andere App. Deine Flächen und Steine sind schon drin.' : 'Das dauert bis zu einer Minute. Du musst nichts weiter tun.'), tippKasten('symbol')),
+    [['Fertig', schliesse, 'haupt'], ['Symbol fehlt', () => hilfeBlatt('symbol')]]);
+}
+// Kommt auch, wenn über das Menü des Browsers installiert wurde. Eine Fahrt oder ein offenes Formular stört es nicht.
+addEventListener('appinstalled', () => { installieren = null; if (umgebung().system === 'android' && !fahrt && (!blatt.firstChild || blatt.querySelector('.installiert'))) symbolBlatt(true); });
 
 const hellesHandy = matchMedia('(prefers-color-scheme: light)');
 function faerbe() { const hell = werte.thema === 'hell' || (werte.thema === 'auto' && hellesHandy.matches); document.documentElement.dataset.thema = hell ? 'hell' : 'dunkel'; if (karte) { karte.dunkel = !hell; if (fahrt || ort === 'karte') { himmel(hell ? '#e8eadd' : '#1a211f'); karte.neu(); } else if (app.firstChild) start(); } }
