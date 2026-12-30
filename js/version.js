@@ -1,2 +1,2 @@
 // VERSION schreibt stempel.mjs. Was neu ist, steht in neues.js.
-export const VERSION = 6;
+export const VERSION = 7;

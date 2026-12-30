@@ -1,4 +1,5 @@
 // Zeichnet die Karte selbst: flach zum Aussuchen, gekippt in Fahrtrichtung beim Fahren. Alles aus daten/gebiet.json, also ohne Netz.
+import { art, katVon } from './arten.js';
 import { ORIGIN, drin, entpacke, flaeche, her, hin, innenpunkt, kasten, voraus } from './geo.js';
 
 const BILD = { // [dunkel, hell]
@@ -163,19 +164,35 @@ export class Karte {
   steine(steine, aktivId, zeit = 0) {
     const g = this.g, s = this.s, sicht = this.sicht(), sichtbar = steine.filter((q) => q.x > sicht[0] && q.x < sicht[2] && q.y > sicht[1] && q.y < sicht[3]);
     // Strecken als zusammenhängendes Band
-    g.beginPath(); for (const q of sichtbar) if (q.art === 'strecke') { const p = this.zu([q.x, q.y]); if (p) { const r = Math.max(2, (q.r + .5) * s * p[2]); g.moveTo(p[0] + r, p[1]); g.ellipse(p[0], p[1], r, r * (this.kipp ? COS : 1), 0, 0, 7); } } g.fillStyle = this.farbe('steinZone'); g.fill('nonzero');
+    const farbe = (q) => katVon(q) === 'stein' ? this.farbe('stein') : art(q.kat).wert, baender = new Map();
+    for (const q of sichtbar) if (q.art === 'strecke') { const k = katVon(q); if (!baender.has(k)) baender.set(k, []); baender.get(k).push(q); }
+    for (const [k, punkte] of baender) {
+      g.beginPath(); for (const q of punkte) { const p = this.zu([q.x, q.y]); if (p) { const r = Math.max(2, (q.r + .5) * s * p[2]); g.moveTo(p[0] + r, p[1]); g.ellipse(p[0], p[1], r, r * (this.kipp ? COS : 1), 0, 0, 7); } }
+      g.fillStyle = k === 'stein' ? this.farbe('steinZone') : `${art(k).wert}80`; g.fill('nonzero');
+    }
     const einzeln = sichtbar.filter((q) => q.art !== 'strecke').map((q) => [q, this.zu([q.x, q.y])]).filter(([, p]) => p).sort((a, b) => a[1][1] - b[1][1]);
-    if (s < .09) { g.fillStyle = this.farbe('stein'); for (const [, p] of einzeln) { g.beginPath(); g.arc(p[0], p[1], 2.2, 0, 7); g.fill(); } return; }
+    if (s < .09) { for (const [q, p] of einzeln) { g.fillStyle = farbe(q); g.beginPath(); g.arc(p[0], p[1], 2.2, 0, 7); g.fill(); } return; }
     for (const [q, p] of einzeln) {
       const r = Math.max(6, Math.min(22, 1.1 * s * p[2] * (1 + Math.min(4, (q.n ?? 1) - 1) * .15))), [x, y] = p, aktiv = q.id === aktivId;
       if (aktiv) { const w = 1 + (zeit % 900) / 900 * 1.6; g.beginPath(); g.ellipse(x, y, r * 1.5 * w, r * 1.5 * w * (this.kipp ? COS : 1), 0, 0, 7); g.strokeStyle = `rgba(${this.farbe('warn')},${1.6 - w * .6})`; g.lineWidth = 4; g.stroke(); }
+      if (katVon(q) !== 'stein') { this.schildchen(q, x, y, r); continue; }
       g.beginPath(); g.ellipse(x, y, r * 1.55, r * 1.55 * (this.kipp ? COS : 1), 0, 0, 7); g.fillStyle = this.farbe('steinZone'); g.fill();
       const hoch = this.kipp ? r * .45 : 0, e = [[-.95, .3], [-.7, -.55], [-.1, -.95], [.6, -.7], [1, .05], [.65, .75], [-.4, .8]].map(([a, b]) => [x + a * r, y - hoch + b * r]);
       g.beginPath(); e.forEach((k, i) => i ? g.lineTo(...k) : g.moveTo(...k)); g.closePath(); g.fillStyle = this.farbe('stein'); g.fill(); g.strokeStyle = this.dunkel ? '#2a0d02' : '#fff'; g.lineWidth = 1.5; g.stroke();
       g.beginPath(); g.moveTo(...e[1]); g.lineTo(...e[2]); g.lineTo(...e[3]); g.lineTo(x + r * .05, y - hoch - r * .2); g.closePath(); g.fillStyle = 'rgba(255,255,255,.38)'; g.fill();
-      if (q.test) { g.setLineDash([3, 3]); g.beginPath(); g.arc(x, y - hoch, r * 1.35, 0, 7); g.strokeStyle = this.farbe('text'); g.lineWidth = 1.2; g.stroke(); g.setLineDash([]); }
+      if (q.test) this.testRing(x, y - hoch, r * 1.35);
       if ((q.n ?? 1) > 1 && r > 8) this.schrift(`${q.n}×`, x + r * 1.5, y - hoch - r, 11, 800);
     }
+  }
+  testRing(x, y, r) { const g = this.g; g.setLineDash([3, 3]); g.beginPath(); g.arc(x, y, r, 0, 7); g.strokeStyle = this.farbe('text'); g.lineWidth = 1.2; g.stroke(); g.setLineDash([]); }
+  /** Alles außer Steinen: rundes Schild mit Zeichen, eigene Kategorien mit Anfangsbuchstabe. Weit weg nur ein farbiger Punkt. */
+  schildchen(q, x, y, r) {
+    const g = this.g, a = art(q.kat), klein = r < 8, k = klein ? r : Math.max(12, r); if (!klein && this.kipp) y -= k * .45;
+    g.beginPath(); g.arc(x, y, k, 0, 7); g.fillStyle = a.wert; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = klein ? 1.5 : 2; g.stroke();
+    if (!klein && a.buchstabe) { g.font = `800 ${k * 1.15}px "Mona Sans",system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(a.buchstabe, x, y + k * .06); }
+    else if (!klein) { const m = k / 16; g.save(); g.translate(x - 12 * m, y - 12 * m); g.scale(m, m); g.lineWidth = 2.2; g.stroke(a.pfad ??= new Path2D(a.bild)); g.restore(); }
+    if (q.test) this.testRing(x, y, k * 1.35);
+    if ((q.n ?? 1) > 1 && !klein) this.schrift(`${q.n}×`, x + k * 1.4, y - k, 11, 800);
   }
   /** Gemähte Bahn: Punkte mit Kurs, Breite in Metern */
   bahn(weg, breite) {

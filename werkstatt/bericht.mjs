@@ -9,7 +9,7 @@ const lies = (k) => (b.kanaele[k] || '').split(';').filter(Boolean).map((z) => z
 console.log(`Bericht vom ${new Date(b.am).toLocaleString('de-DE')}, Version ${b.version}, ${b.art}, ${Math.round(b.dauer / 1000)} s`);
 console.log(`Gerät: ${b.geraet.kennung}\nNotiz: ${b.notiz || '-'}`);
 for (const k of Object.keys(b.kanaele)) { const z = lies(k); if (z.length > 1) console.log(`${k}: ${z.length} Werte, ${m((z.length - 1) / Math.max(.001, (z.at(-1)[0] - z[0][0]) / 1000))} je Sekunde`); }
-for (const s of b.steine) console.log(`Stein ${s.id.slice(0, 6)}: ${s.x} / ${s.y}, ${s.n ?? 1}×`);
+for (const s of b.steine) console.log(`${s.kat ?? 'stein'} ${s.id.slice(0, 6)}: ${s.x} / ${s.y}, ${s.n ?? 1}×`);
 if (b.art === 'schritte') {
   const GRAD = Math.PI / 180, k = new Koppler([0, 0], b.schritt), alles = [...lies('bewegung').map((z) => ['b', z]), ...lies('lage').map((z) => ['l', z]), ...lies('kompass').map((z) => ['k', z]), ...b.ereignisse.map((e) => ['e', [e.ms, e]])].sort((x, y) => x[1][0] - y[1][0]), neu = {};
   console.log('Zeit, Schritt, Ort neu gerechnet, Kurs:');

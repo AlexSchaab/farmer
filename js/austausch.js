@@ -1,5 +1,6 @@
 // Steine und Flächen von Gerät zu Gerät: eine Datei packen, prüfen und mit dem eigenen Bestand zusammenführen.
 // Reines Rechnen ohne Oberfläche. Dieselbe Datei zweimal einzulesen ändert nichts.
+import { FARBEN, katVon } from './arten.js';
 import { drin, kasten } from './geo.js';
 
 const NAH = 2.5; // m: So nah beieinander gilt es als derselbe Stein, wie beim Antippen während der Fahrt
@@ -8,12 +9,13 @@ const rund = (v) => Math.round(v * 100) / 100, stein = (s) => s.zuletzt ?? s.am 
 export const kennungen = (x) => [x.id, ...(x.auch ?? [])];
 
 /** Fahrten, Profil und Teststeine bleiben auf dem Gerät. */
-export function packe({ felder, steine, geraeumt }, von = '', jetzt = Date.now()) {
+export function packe({ felder, steine, geraeumt, kategorien = [] }, von = '', jetzt = Date.now()) {
   return JSON.stringify({
     app: 'ackerlotse', typ: 'austausch', format: 1, am: jetzt, von,
     felder: felder.map(({ id, auch, name, teile, am, geaendert }) => ({ id, auch, name, teile: teile.map((t) => t.map((p) => p.map(rund))), am, geaendert })),
     steine: steine.filter((s) => !s.test).map((s) => ({ ...s, x: rund(s.x), y: rund(s.y) })),
     geraeumt: geraeumt.map(({ id, am }) => ({ id, am })),
+    kategorien: kategorien.map(({ id, name, farbe, am, geaendert, weg }) => ({ id, name, farbe, am, geaendert, weg })),
   });
 }
 
@@ -36,10 +38,13 @@ export function lies(text, jetzt = Date.now()) {
     }),
     steine: reihe(d.steine).filter((s) => !s?.test).map((s) => ({
       id: id(s?.id), ...auch(s.auch), x: wert(s.x), y: wert(s.y), r: zahl(s.r) ? Math.max(.5, Math.min(10, s.r)) : 1, am: zeit(s.am),
-      ...(s.art === 'strecke' ? { art: 'strecke', ...(s.gruppe && { gruppe: id(s.gruppe) }) } : { n: zahl(s.n) ? Math.max(1, Math.round(s.n)) : 1, zuletzt: zeit(s.zuletzt ?? s.am) }),
-      ...(zahl(s.genau) && { genau: s.genau }), ...(s.hand === true && { hand: true }),
+      ...(s.art === 'strecke' ? { art: 'strecke', ...(s.gruppe && { gruppe: id(s.gruppe) }), ...(zahl(s.zuletzt) && { zuletzt: zeit(s.zuletzt) }) } : { n: zahl(s.n) ? Math.max(1, Math.round(s.n)) : 1, zuletzt: zeit(s.zuletzt ?? s.am) }),
+      ...(zahl(s.genau) && { genau: s.genau }), ...(s.hand === true && { hand: true }), ...(s.kat != null && { kat: id(s.kat) }),
     })),
     geraeumt: reihe(d.geraeumt ?? []).map((g) => ({ id: id(g?.id), am: zeit(g.am) })),
+    kategorien: reihe(d.kategorien ?? []).filter((k) => typeof k?.name === 'string' && k.name.trim() && String(k.id).startsWith('eigen-')).map((k) => ({
+      id: id(k.id), name: k.name.trim().slice(0, 24), farbe: Object.hasOwn(FARBEN, k.farbe) ? k.farbe : 'blau', am: zeit(k.am), geaendert: zeit(k.geaendert ?? k.am), ...(k.weg === true && { weg: true }),
+    })),
   };
 }
 
@@ -61,13 +66,14 @@ const finde = (m, x) => { for (const i of kennungen(x)) if (m.has(i)) return m.g
 /**
  * Rechnet aus, was sich durch das Paket ändert, ohne etwas zu speichern.
  * Stein: Der neuere Stand gewinnt. Geräumt gewinnt, außer der Stein wurde danach noch einmal getroffen.
+ * Kategorie: Der neuere Stand gewinnt. Handys mit Version 6 oder älter lassen `kat` weg, dann zählt die Angabe, die es noch gibt.
  * Fläche: Bei gleicher Herkunft gewinnt die letzte Änderung, sonst behält jedes Gerät Namen und Grenze.
  */
 export function mische(eigen, paket) {
   const weg = new Map(); for (const g of [...eigen.geraeumt, ...paket.geraeumt]) weg.set(g.id, Math.max(g.am, weg.get(g.id) ?? 0));
   const alt = new Map(eigen.geraeumt.map((g) => [g.id, g.am])), geraeumt = [...weg].filter(([id, am]) => alt.get(id) !== am).map(([id, am]) => ({ id, am }));
   const istWeg = (s) => kennungen(s).some((i) => weg.has(i) && weg.get(i) >= stein(s));
-  const zahlen = { steineNeu: 0, steineNeuer: 0, steineWeg: 0, felderNeu: 0, felderNeuer: 0 };
+  const zahlen = { steineNeu: 0, steineNeuer: 0, steineWeg: 0, felderNeu: 0, felderNeuer: 0, katNeu: 0, katNeuer: 0 };
 
   const meine = eigen.steine.filter((s) => !s.test), bekannt = verzeichnis(meine), steine = new Map();
   const vergeben = new Set(paket.steine.map((s) => finde(bekannt, s)?.id).filter(Boolean));
@@ -75,13 +81,13 @@ export function mische(eigen, paket) {
     let e = finde(bekannt, s); e = e && (steine.get(e.id) ?? e);
     if (e) {
       const neuer = stein(s) > stein(e) || (stein(s) === stein(e) && (s.n ?? 1) > (e.n ?? 1)), auch = verbinde(e, s);
-      if (neuer) { if (meine.some((m) => m.id === e.id)) zahlen.steineNeuer++; steine.set(e.id, { ...e, ...s, id: e.id, ...auch }); } else if ((auch.auch?.length ?? 0) > (e.auch?.length ?? 0)) steine.set(e.id, { ...e, ...auch });
+      if (neuer) { if (meine.some((m) => m.id === e.id)) zahlen.steineNeuer++; steine.set(e.id, { ...e, ...s, id: e.id, ...auch }); } else if ((auch.auch?.length ?? 0) > (e.auch?.length ?? 0) || (!e.kat && s.kat)) steine.set(e.id, { ...e, ...(!e.kat && s.kat && { kat: s.kat }), ...auch });
       continue;
     }
     if (istWeg(s)) continue;
     // Auf beiden Geräten einzeln gemerkt: Ort mitteln. Steine aus derselben Datei bleiben getrennt.
     let nah = null, w = NAH;
-    if (s.art !== 'strecke') for (const m of meine) { if (m.art === 'strecke' || vergeben.has(m.id) || istWeg(m)) continue; const d = Math.hypot(m.x - s.x, m.y - s.y); if (d < w) { w = d; nah = m; } }
+    if (s.art !== 'strecke') for (const m of meine) { if (m.art === 'strecke' || katVon(m) !== katVon(s) || vergeben.has(m.id) || istWeg(m)) continue; const d = Math.hypot(m.x - s.x, m.y - s.y); if (d < w) { w = d; nah = m; } }
     if (nah) {
       const a = nah.n ?? 1, b = s.n ?? 1; vergeben.add(nah.id); zahlen.steineNeuer++;
       steine.set(nah.id, { ...nah, x: (nah.x * a + s.x * b) / (a + b), y: (nah.y * a + s.y * b) / (a + b), n: a + b, am: Math.min(nah.am, s.am), zuletzt: Math.max(stein(nah), stein(s)), ...verbinde(nah, s) });
@@ -97,11 +103,14 @@ export function mische(eigen, paket) {
     const auch = verbinde(e, f);
     if (e.id === f.id && stand(f) > stand(e)) { zahlen.felderNeuer++; const n = { ...e, ...f, ...auch }; delete n.punkt; felder.set(e.id, n); } else if ((auch.auch?.length ?? 0) > (e.auch?.length ?? 0)) felder.set(e.id, { ...e, ...auch });
   }
-  return { steine: [...steine.values()], felder: [...felder.values()], geraeumt, entfernt, zahlen };
+
+  const kategorien = [], meineKat = new Map((eigen.kategorien ?? []).map((k) => [k.id, k]));
+  for (const k of paket.kategorien ?? []) { const e = meineKat.get(k.id); if (e && stand(e) >= stand(k)) continue; kategorien.push(k); if (!k.weg) zahlen[e ? 'katNeuer' : 'katNeu']++; }
+  return { steine: [...steine.values()], felder: [...felder.values()], geraeumt, kategorien, entfernt, zahlen };
 }
 
 /** Was die App vor dem Übernehmen zeigt, eine Zeile je Punkt. Leer heißt: nichts Neues. */
 export function beschreibe(z) {
   const n = (k, eins, viele) => k ? [`${k} ${k === 1 ? eins : viele}`] : [];
-  return [...n(z.steineNeu, 'neuer Steinpunkt', 'neue Steinpunkte'), ...n(z.steineNeuer, 'Steinpunkt wird genauer oder neuer', 'Steinpunkte werden genauer oder neuer'), ...n(z.steineWeg, 'geräumter Steinpunkt verschwindet', 'geräumte Steinpunkte verschwinden'), ...n(z.felderNeu, 'neue Fläche', 'neue Flächen'), ...n(z.felderNeuer, 'geänderte Fläche', 'geänderte Flächen')];
+  return [...n(z.steineNeu, 'neues Hindernis', 'neue Hindernisse'), ...n(z.steineNeuer, 'Hindernis wird genauer oder neuer', 'Hindernisse werden genauer oder neuer'), ...n(z.steineWeg, 'geräumtes Hindernis verschwindet', 'geräumte Hindernisse verschwinden'), ...n(z.felderNeu, 'neue Fläche', 'neue Flächen'), ...n(z.felderNeuer, 'geänderte Fläche', 'geänderte Flächen'), ...n(z.katNeu, 'neue Kategorie', 'neue Kategorien'), ...n(z.katNeuer, 'geänderte Kategorie', 'geänderte Kategorien')];
 }
