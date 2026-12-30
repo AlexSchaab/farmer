@@ -14,6 +14,8 @@ import { jahr, sauberesProfil } from './hof.js';
 import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon, freieFarbe, landFarbe, landwirt, landwirte } from './landwirte.js';
 import { audio, el, knopf, melde, speicher, stelle, ton, werte } from './kern.js';
 import { erlaube, stand, teileMit } from './mitteilung.js';
+import { umgebung } from './rechte.js';
+import { mitteilungKnopf, rechtBlatt, richteRechteEin, standortZeile } from './rechteblatt.js';
 import { NEUES, seit } from './neues.js';
 import { gps } from './ortung.js';
 import { baueBericht, Protokoll, teileBericht } from './protokoll.js';
@@ -101,6 +103,8 @@ const landTeil = () => landwirte().length ? el('section', el('h2', 'Landwirte'),
 const geraetText = () => `${aktivesGeraet().name}, ${meter(aktivesGeraet().breite)}`;
 richteEin({ zeige, schliesse, beiWechsel: () => { if (!fahrt && karte) ansicht(); } });
 
+richteRechteEin({ zeige, schliesse });
+
 // ---- An die Hand nehmen: erste Schritte und „Wie geht das?“ ----
 /** Zeigt nach und nach, was als Nächstes zu tun ist. Verschwindet, wenn alles erledigt ist. */
 function schritteKarte() {
@@ -176,15 +180,18 @@ function maleHaus() {
 const alles = () => bestand.felder.length ? grenzen(bestand.felder.flatMap((f) => f.teile)) : gebiet?.rahmen ?? [-1000, -1000, 1000, 1000];
 
 function gpsMeldung(art) {
-  if (art === 'verboten') melde('Der Standort ist gesperrt. Bitte in den Einstellungen des Browsers erlauben.', 6000);
+  if (art === 'verboten') { clearTimeout(gpsWeg); gpsWeg = null; standortBlatt(); }
   if (art === 'weg') gpsWeg ??= setTimeout(() => melde('Gerade kein GPS-Signal.'), 5000); // kurze Aussetzer nicht melden
   else { clearTimeout(gpsWeg); gpsWeg = null; }
 }
+/** Während der Fahrt oder auf der Karte: Sobald der Standort erlaubt ist, läuft die Ortung ohne neuen Tipp weiter. */
+const standortBlatt = () => rechtBlatt('standort', { danach: () => (fahrt?.quelle ?? hausGps)?.neu?.() });
 let gpsWeg = null, standortFrei = false;
 function hausOrtung() { if (!hausGps) hausGps = gps(gpsMeldung); }
 function hausStopp() { hausGps?.stopp(); hausGps = null; folge = false; clearTimeout(gpsWeg); gpsWeg = null; }
 function findeMich() {
-  hausOrtung(); folge = true; const l = hausGps.lage();
+  if (hausGps?.verboten) hausGps.neu(); else hausOrtung();
+  folge = true; const l = hausGps.lage();
   if (l) springe(l); else melde('Suche deinen Standort …');
 }
 function springe(l) {
@@ -361,11 +368,25 @@ function fahre(l, f = null) {
   behalte();
   const geraet = aktivesGeraet(), masse = aktiveMasse(), protokoll = new Protokoll({ art: 'fahrt', minuten: 60, masse: { ...masse, art: geraet.typ } }), gefragt = new Set();
   fahrt = new Fahrt({
-    karte, geraet, masse, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), feld: null, landwirt: l, beiFeld: (x) => { const b = besitzer(x), id = b?.id ?? null; if (id === (fahrt.landwirt?.id ?? null) || gefragt.has(id)) return; gefragt.add(id); frageLandwirt(x, b); }, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
+    karte, geraet, masse, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), beiVerboten: standortBlatt, feld: null, landwirt: l, ziel: werte.ortsfrage ? f : null, beiFern: (d) => frageOrt(f, d, gefragt), beiDa: () => app.querySelector('.frage.ortsfrage')?.remove(),
+    beiFeld: (x) => { if (app.querySelector('.frage.ortsfrage')) return; const b = besitzer(x), id = b?.id ?? null; if (id === (fahrt.landwirt?.id ?? null) || gefragt.has(id)) return; gefragt.add(id); frageLandwirt(x, b); }, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
     beiVorschlag: (v) => { ton.gut(); frage(`Neue Fläche: ${ART[v.art]}, ${hektar(flaeche(v.ring))}`, 'Du fährst gerade auf einem Feld, das noch nicht eingetragen ist.', [v.ring]); },
     beiRunde: (ring) => { ton.gut(); frage(`Runde geschlossen: ${hektar(flaeche(ring))}`, 'Du hast eine Fläche umfahren, die noch nicht eingetragen ist.', [ring]); },
   });
   melde(`${geraetText()}. ${geprueft() ? '' : 'Die Maße sind noch nicht nachgemessen. '}${f ? `„${f.name}“ wird erkannt, sobald du drauf bist.` : 'Gute Fahrt!'}`, 5000);
+}
+const wieWeit = (m) => m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} km`;
+/** Der Standort passt nicht zur gewählten Fläche. Bleibt stehen, bis man antwortet oder ankommt. Wer das schon kennt, kann die Frage abstellen. */
+function frageOrt(f, { weg, auf }, gefragt) {
+  const id = (x) => besitzer(x)?.id ?? null, oft = speicher.lies('ortsfrageOft', 0), zu = () => { box.remove(); if (fahrt) fahrt.ziel = null; };
+  const weiter = () => { speicher.setze('ortsfrageOft', oft + 1); if (auf) gefragt.add(id(auf)); zu(); melde(`Gute Fahrt! „${f.name}“ wird erkannt, sobald du drauf bist.`, 5000); };
+  const box = el('div.frage.ortsfrage', { role: 'alertdialog', 'aria-label': 'Bist du auf der richtigen Fläche?' },
+    el('div', el('b', auf ? `Du stehst auf „${auf.name}“` : `Du bist nicht auf „${f.name}“`), el('span', `${auf ? `Ausgewählt hast du „${f.name}“, das ist` : 'Die Fläche ist'} etwa ${wieWeit(weg)} entfernt. Die Karte zeigt, wo du gerade bist. Willst du trotzdem losfahren?`)),
+    auf && knopf(`Auf „${auf.name}“ fahren`, () => { zu(); fahrt?.setzeLandwirt(besitzer(auf)); melde(`Gute Fahrt auf „${auf.name}“!`); }, 'haupt'),
+    el('div.reihe', knopf('Abbrechen', () => { zu(); fahrt?.verwirf(); oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); }, 'glas'), knopf('Ja, ich fahre noch hin', weiter, auf ? 'glas' : 'haupt')),
+    oft >= 5 && knopf('Nicht mehr fragen', () => { stelle('ortsfrage', false); weiter(); melde('Die App fragt nicht mehr nach. In den Einstellungen kannst du es wieder einschalten.', 6000); }, 'glas'));
+  app.querySelector('.frage')?.remove(); app.querySelector('.fahrt')?.append(box); ton.nah();
+  document.getElementById('hinweis').className = ''; // der Starthinweis läge sonst über der Frage
 }
 /** Auf der Fläche eines anderen gelandet: Vielleicht war vor der Fahrt das falsche Profil gewählt. Verschwindet von selbst, falls man nur drüberfährt. */
 function frageLandwirt(f, l) {
@@ -428,16 +449,17 @@ function kuechenBlatt(f) {
     el('label.zeile', '1 Schritt zählt als', stufen), el('p.matt', 'Gewarnt wird im Test ab 12 m vor dem Stein.'),
   ], [['Mit Schritten gehen', () => kueche(f, 'schritte'), 'haupt'], ['Mit dem Finger lenken', () => kueche(f, 'lenken')]]);
 }
+const sensorBlatt = (f) => rechtBlatt('bewegung', { ersatz: ['Mit dem Finger lenken', () => kueche(f, 'lenken')] });
 async function kueche(f, art) {
   audio(); const erlaubt = art === 'schritte' ? sensorenErlaubt() : true; // muss noch im Tipp starten
-  if (!await erlaubt) { melde('Ohne Bewegungssensoren geht nur „Mit dem Finger lenken“.', 5000); return; }
+  if (!await erlaubt) { if (typeof DeviceMotionEvent === 'undefined') melde('Ohne Bewegungssensoren geht nur „Mit dem Finger lenken“.', 5000); else sensorBlatt(f); return; }
   zurKarte(); schliesse(); hausStopp(); app.replaceChildren();
   const mitte = innenpunkt(f.teile.reduce((a, b) => flaeche(b) > flaeche(a) ? b : a));
   const protokoll = new Protokoll({ art, minuten: 6, mitte, schritt: werte.schritt });
   const quelle = art === 'schritte' ? schrittOrtung(mitte, werte.schritt, protokoll) : lenkOrtung(mitte), diese = fahrt = new Fahrt({ karte, quelle, test: art, feld: f, vorschlag: () => null, beiEnde: bilanz, protokoll, beiFehlschlag: () => fehlschlag(protokoll) });
   // GPS läuft nur zum Vergleich ins Protokoll mit und nur, wenn der Standort schon erlaubt ist. Für den Ort zählt es drinnen nicht.
   if (art === 'schritte' && standortFrei) { const g = gps(() => {}, protokoll), halt = quelle.stopp; quelle.stopp = () => { g.stopp(); halt(); }; }
-  if (art === 'schritte') setTimeout(() => { if (fahrt !== diese || quelle.daten) return; diese.ende(); kuechenBlatt(f); melde('Dieses Gerät meldet keine Bewegung. Nimm „Mit dem Finger lenken“.', 6000); }, 3000);
+  if (art === 'schritte') setTimeout(() => { if (fahrt !== diese || quelle.daten) return; diese.ende(); if (umgebung().system === 'android') { sensorBlatt(f); return; } kuechenBlatt(f); melde('Dieses Gerät meldet keine Bewegung. Nimm „Mit dem Finger lenken“.', 6000); }, 3000);
 }
 
 // ---- Steine von Gerät zu Gerät ----
@@ -522,9 +544,10 @@ function einstellungen() {
     el('h3', 'Traktor und Geräte'), el('div.liste', knopf([el('b', geraetText()), el('span', geprueft() ? 'Ändern' : 'Maße prüfen')], geraeteBlatt)), el('p.matt', 'Mit Breite und Abständen weiß die App, wo dein Gerät arbeitet, nicht nur wo dein Handy ist.'),
     el('h3', 'Warnung'), zahl('Warnen ab', 'abstand', 10, 80, 5, 'm'), el('p.matt', 'Gemessen wird ab dem Gerät, nicht ab dem Handy. Bei schneller Fahrt warnt die App früher, mindestens 6 Sekunden vorher.'),
     schalter('Töne', 'ton'), schalter('Ansage mit Stimme', 'sprache', () => { if (!werte.sprache) window.speechSynthesis?.cancel(); }),
+    el('h3', 'Losfahren'), schalter('Nachfragen, wenn du woanders stehst', 'ortsfrage'), el('p.matt', 'Die App vergleicht deinen Standort mit der Fläche, die du ausgewählt hast.'),
     el('h3', 'Hindernisse'), knopf('Eigene Kategorien', kategorienBlatt),
-    el('h3', 'Mitteilungen'), mitteilungZeile(),
-    el('h3', 'Hilfe und Hinweise'), knopf('Wie geht das?', hilfeBlatt), schalter('Hinweise zeigen', 'tipps', () => { if (!fahrt) ansicht(); }), el('p.matt', erklaerung), knopf('Alle Hinweise von vorn zeigen', () => { merker.vonVorn(); speicher.setze('schritteWeg', []); if (!werte.tipps) stelle('tipps', true); schliesse(); ansicht(); melde('Die Hinweise sind wieder da.'); }),
+    el('h3', 'Standort'), standortZeile(einstellungen), el('h3', 'Mitteilungen'), mitteilungZeile(),
+    el('h3', 'Hilfe und Hinweise'), knopf('Wie geht das?', hilfeBlatt), schalter('Hinweise zeigen', 'tipps', () => { if (!fahrt) ansicht(); }), el('p.matt', erklaerung), knopf('Alle Hinweise von vorn zeigen', () => { merker.vonVorn(); speicher.setze('schritteWeg', []); speicher.setze('ortsfrageOft', 0); stelle('ortsfrage', true); stelle('tipps', true); schliesse(); ansicht(); melde('Die Hinweise sind wieder da.'); }),
     el('h3', 'Darstellung'), thema,
     el('h3', 'App'), installHilfe(), knopf('Was ist neu?', () => neuesBlatt()), such, el('p.matt', `Version ${VERSION}. Neue Versionen lädt die App von selbst und startet nie während einer Fahrt neu.`),
     el('h3', 'Steine teilen'), el('p.matt', 'Bring zwei Handys auf denselben Stand, auch iPhone und Android.'), knopf('Steine und Flächen teilen', austauschBlatt),
@@ -537,11 +560,11 @@ function einstellungen() {
   ], [['Fertig', schliesse, 'haupt']]);
 }
 function mitteilungZeile() {
-  const box = el('div'), neu = () => {
+  const box = el('div.recht'), neu = () => {
     const s = stand();
     box.replaceChildren(...(s === 'granted' ? [knopf('Mitteilung ausprobieren', async () => { if (!await teileMit('Ackerlotse', 'So sieht eine Mitteilung aus.', 'probe', true)) melde('Das hat nicht geklappt. Bitte die App einmal neu öffnen.'); })]
-      : s === 'default' ? [knopf('Mitteilungen erlauben', async () => { await erlaube(); neu(); })]
-        : [el('p.matt', s === 'denied' ? 'Mitteilungen sind gesperrt. Du kannst sie in den Einstellungen des Handys wieder erlauben.' : 'Mitteilungen gehen auf dem iPhone erst, wenn die App auf dem Home-Bildschirm liegt.')]), el('p.matt', 'Lass die App beim Fahren offen, der Bildschirm bleibt an. Im Hintergrund bekommt eine Web-App kein GPS und kann nicht vor Steinen warnen.'));
+      : s !== 'fehlt' ? [mitteilungKnopf(neu, einstellungen)].flat()
+        : [el('p.matt', 'Mitteilungen gehen auf dem iPhone erst, wenn die App auf dem Home-Bildschirm liegt.')]), el('p.matt', 'Lass die App beim Fahren offen, der Bildschirm bleibt an. Im Hintergrund bekommt eine Web-App kein GPS und kann nicht vor Steinen warnen.'));
   };
   neu(); return box;
 }

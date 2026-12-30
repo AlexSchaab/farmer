@@ -16,9 +16,13 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 
 **Landwirte:** Kollegen, für die man fährt, liegen in `landwirte` (`js/landwirte.js`). Eine Fläche gehört über `landwirt` zu einem davon, `null` oder ohne Angabe zum eigenen Hof. Hindernisse haben keine eigene Zuordnung, es zählt die Fläche, auf der sie liegen. Vor der Fahrt wählt man das Profil, die Fahrt merkt es sich ebenfalls als `landwirt`. Gewarnt wird immer vor allen Hindernissen, egal welches Profil gewählt ist. Beim Teilen gehen Name und Farbe mit, die Notiz nicht. Version 10 und älter kennt keine Landwirte und lässt die Angabe weg, hier bleibt sie dann erhalten.
 
+**Standortprüfung:** Startet man über „Hier losfahren“, vergleicht `daneben()` in `js/erkennung.js` die erste brauchbare Ortung mit der gewählten Fläche. Gefragt wird ab 50 Metern neben dem Rand, auf einer anderen eingetragenen Fläche ab 10 Metern, jeweils zuzüglich der gemeldeten Ungenauigkeit. „Abbrechen“ verwirft die Fahrt. Nach fünfmal Weiterfahren lässt sich die Frage abstellen (`ortsfrage`).
+
 **Traktor und Geräte:** Der Traktor wird einmal vom Handy aus gemessen, jedes Gerät vom Anbaupunkt am Traktor. So bleibt beim Gerätewechsel nur ein Tipp. `masse()` rechnet daraus alles vom Handy aus. Liegt im Local Storage unter `ackerlotse.maschinen` und ist Teil der Sicherung, nicht des Teilens. Kennungen in `GERAETE` nie ändern. Übliche Maße dort sind Schätzwerte, `gemessen` merkt sich, ob nachgemessen wurde. Steine warnen nur in der Spur des Geräts, Kategorien mit `breit` auch in der des Traktors.
 
 **Fehlerbericht:** „Hat nicht geklappt“ hält die Messwerte fest (`js/protokoll.js`), teilen geht sofort oder später unter Einstellungen. `node werkstatt/bericht.mjs datei.txt` fasst die Datei zusammen und spielt einen Küchentest mit dem aktuellen Rechenweg nach. Berichte einer echten Fahrt enthalten Standorte und gehören nicht in dieses öffentliche Repository, auch nicht in Issues.
+
+**Abgelehnte Rechte:** Eine Web-App kann die Einstellungen des Handys nicht öffnen. `js/rechteblatt.js` lässt deshalb zuerst das Handy selbst noch einmal fragen und zeigt sonst eine Anleitung passend zum Gerät. Chrome ab Version 144 bringt dafür den Knopf `<geolocation>` mit, der auch nach einem Nein fragt. Das iPhone fragt nach dem ersten Nein erneut, nach mehreren eine Zeit lang nicht mehr, bei den Bewegungssensoren erst nach einem Neustart der App.
 
 **Wünsche und Feedback:** Die Startseite und die Einstellungen führen zu „Was wünschst du dir?“ (`js/wuensche.js`). Einträge liegen in `wuensche`, sind Teil der Sicherung und gehen als lesbarer Text über das Teilen-Menü raus, einzeln oder gesammelt. Einen festen Empfänger gibt es nicht, weil App und Repository öffentlich sind.
 
@@ -44,6 +48,7 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/landwirte.js`: Landwirte und wem welche Fläche gehört
 - `js/arten.js`: Kategorien, `js/artwahl.js`: Zeichen, Kacheln und Farbwahl dazu
 - `js/mitteilung.js`, `js/update.js`, `sw.js`, `stempel.mjs`: Mitteilungen, Offline-Betrieb, Updates
+- `js/rechteblatt.js`: abgelehnte Rechte noch einmal erfragen oder den Weg in die Einstellungen zeigen, `js/rechte.js`: die Anleitungen je Gerät
 - `js/austausch.js`: Steine und Flächen packen, prüfen, zusammenführen, `js/datei.js`: Teilen-Menü oder Download
 - `js/teilen.js`: QR-Code und Link zum Weitergeben, fest auf `https://alexschaab.github.io/farmer/`
 - `daten/gebiet.json`: Karte und vorerkannte Felder, gebaut von `werkstatt/gebiet.py`

@@ -7,7 +7,7 @@ import { Filter } from '../js/ortung.js';
 import { GERAETE, GRUPPEN, geraetOrt, inWorten, liesMeter, masse, Nachlauf, neuesGeraet, sauber, TRAKTOR } from '../js/geraete.js';
 import { skizze } from '../js/skizze.js';
 import { Warner } from '../js/warner.js';
-import { Erkennung } from '../js/erkennung.js';
+import { daneben, Erkennung } from '../js/erkennung.js';
 import { blickrichtung, Koppler, Schrittzaehler } from '../js/schritte.js';
 import { baueBericht, Protokoll } from '../js/protokoll.js';
 import { art, auswahl, baueKategorie, warnName, zaehle } from '../js/arten.js';
@@ -23,6 +23,7 @@ const rausch = (s) => s * Math.sqrt(-2 * Math.log(zufall())) * Math.cos(2 * Math
 import { AB, ersteSchritte, Merker, uebungsStufe } from '../js/anleitung.js';
 import { NEUES, seit } from '../js/neues.js';
 import { VERSION } from '../js/version.js';
+import { anleitung, umgebung } from '../js/rechte.js';
 import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon } from '../js/landwirte.js';
 import { geraet, nochOffen, wunschText } from '../js/wuensche.js';
 
@@ -92,6 +93,12 @@ test('Erkennung: Feld aus der Karte erst nach 25 m, Vorbeifahren stört nicht, b
   const fahre = (von, nach) => { const aus = [], n = Math.ceil(weite(von, nach) / 2.5); for (let i = 0; i <= n; i++) { const a = e.punkt([von[0] + (nach[0] - von[0]) * i / n, von[1] + (nach[1] - von[1]) * i / n]); if (a) aus.push(a.art); } return aus; };
   assert.deepEqual(fahre([2, -20], [2, 120]), []); assert.deepEqual(fahre([50, 120], [50, 60]), ['vorschlag']); assert.deepEqual(fahre([50, 60], [50, 20]), []);
   felder.push({ id: 'f', teile: [quadrat(300, 0, 80)] }); assert.deepEqual(fahre([280, 40], [340, 40]), ['feld']);
+});
+test('Losfahren: Nachfrage nur, wenn der Standort klar nicht zur Fläche passt', () => {
+  const ziel = { id: 'z', teile: [quadrat(0, 0, 100), quadrat(500, 0, 100)] }, nachbar = { id: 'n', teile: [quadrat(100, 0, 100)] }, felder = [ziel, nachbar], d = (x, y, genau = 5) => daneben(ziel, [x, y], genau, felder);
+  assert.equal(d(50, 50), null, 'drauf'); assert.equal(d(550, 50), null, 'auf der zweiten Teilfläche'); assert.equal(d(-40, 50), null, 'Einfahrt');
+  assert.equal(d(-80, 50, 40), null, 'GPS zu ungenau'); assert.deepEqual(d(-80, 50), { weg: 80, auf: null });
+  assert.equal(d(112, 50), null, 'Grenze zum Nachbarn'); assert.deepEqual(d(140, 50), { weg: 40, auf: nachbar }); assert.equal(d(140, 50, undefined).weg, 40);
 });
 test('Erkennung: umfahrene Runde wird zur Fläche, hin und her auf dem Weg nicht', () => {
   const neu = () => new Erkennung({ felder: () => [], vorschlag: () => null, breite: 3 });
@@ -279,4 +286,9 @@ test('Erste Schritte: der nächste offene ist dran, Überspringen geht weiter', 
 test('Küchentest führt vom Merken über das Weggehen bis zur Warnung', () => {
   const s = (stufe, weg, warnt = false) => uebungsStufe(stufe, { weg, warnt });
   assert.deepEqual([s(0, null), s(0, 0), s(1, 5), s(1, 14), s(2, 9), s(2, 9, true), s(2, null), s(3, null)], [0, 1, 1, 2, 2, 3, 0, 3]);
+test('Rechte: Gerät richtig erkannt, jede Anleitung vollständig', () => {
+  const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', droid = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36';
+  assert.deepEqual(umgebung(ios, 5, true), { system: 'iphone', app: true, browser: 'safari' }); assert.deepEqual(umgebung(droid, 5, false), { system: 'android', app: false, browser: 'chrome' });
+  assert.equal(umgebung('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', 5, true).system, 'iphone', 'iPad'); assert.equal(umgebung(droid.replace('Chrome/', 'SamsungBrowser/28.0 Chrome/'), 5, true).browser, 'anderer');
+  for (const r of ['standort', 'mitteilungen', 'bewegung']) for (const system of ['iphone', 'android', 'rechner']) for (const browser of ['safari', 'chrome', 'anderer']) for (const app of [true, false]) { const a = anleitung(r, { system, browser, app }, 'hof.example'); assert.ok(a.schritte.length >= 3 && !/undefined/.test(a.schritte.join()), `${r} ${system}`); }
 });

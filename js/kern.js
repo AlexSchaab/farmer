@@ -16,7 +16,7 @@ export function el(was, attrs, ...kinder) {
 export const knopf = (text, tipp, klasse = '', attrs = {}) => el(`button${klasse && '.' + klasse.split(' ').join('.')}`, { type: 'button', ...attrs, onclick: (e) => { ton.tipp(); tipp?.(e); } }, text);
 
 // breite und versatz gelten seit Version 10 nicht mehr, geraetblatt.js macht daraus einmal das erste Gerät.
-const VORGABE = { breite: 3, versatz: 3, abstand: 25, ton: true, sprache: true, thema: 'auto', luftbild: false, schritt: 3.5, tipps: true };
+const VORGABE = { breite: 3, versatz: 3, abstand: 25, ton: true, sprache: true, thema: 'auto', luftbild: false, ortsfrage: true, schritt: 3.5, tipps: true };
 export const werte = { ...VORGABE };
 export const speicher = {
   lies(k, d) { try { return JSON.parse(localStorage.getItem('ackerlotse.' + k)) ?? d; } catch { return d; } },
