@@ -2,7 +2,7 @@
 import { art, auswahl, baueKategorie, eigene, katVon, zaehle } from './arten.js';
 import { artKacheln, artZeichen, farbWahl } from './artwahl.js';
 import { beschreibe, kennungen, lies, mische, packe } from './austausch.js';
-import { teileDatei, zeitName } from './datei.js';
+import { teileDatei, teileText, zeitName } from './datei.js';
 import { behalte, beiFehler, bestand, entferne, ladeAlles, neueId, setze, sicherung, spieleEin, uebernimm } from './db.js';
 import { Fahrt } from './fahrt.js';
 import { flaeche, hektar, inFlaeche, innenpunkt, kasten, vereinfacheRing, weite, zurStrecke } from './geo.js';
@@ -18,6 +18,7 @@ import { flaechenKarte, jahresBand, kopf, startseite } from './start.js';
 import { teilen } from './teilen.js';
 import { wacheUpdates } from './update.js';
 import { VERSION } from './version.js';
+import { nochOffen, WUNSCHARTEN, wunschArt, wunschText } from './wuensche.js';
 
 const app = document.getElementById('app'), blatt = document.getElementById('blatt');
 const ZEICHEN = {
@@ -64,7 +65,7 @@ function ackerlotse() {
 }
 function start() {
   fahrt = null; zeichnung = null; modus = null; ort = 'start'; hausStopp(); karte.male = null; document.body.classList.add('daheim');
-  const oben = app.querySelector('.start')?.scrollTop ?? 0, k = hofKopf(), seite = startseite(k, [ackerlotse()], knopf(`Version ${VERSION} · Was ist neu?`, () => neuesBlatt(), 'versionszeile'));
+  const oben = app.querySelector('.start')?.scrollTop ?? 0, k = hofKopf(), seite = startseite(k, [ackerlotse()], [wunschKarte(), knopf(`Version ${VERSION} · Was ist neu?`, () => neuesBlatt(), 'versionszeile')]);
   app.replaceChildren(seite); seite.scrollTop = oben; himmel(k.himmel);
 }
 const himmel = (farbe) => { document.querySelector('meta[name=theme-color]').content = farbe; };
@@ -370,6 +371,35 @@ async function holeEingang() {
   if (text != null) empfange(text);
 }
 
+// ---- Wünsche und Rückmeldungen ----
+const wuensche = () => [...bestand.wuensche].sort((a, b) => b.am - a.am);
+const wunschKarte = () => { const n = nochOffen(bestand.wuensche).length; return knopf([el('b', 'Was wünschst du dir?'), el('span', n ? `${n === 1 ? '1 Rückmeldung wartet' : `${n} Rückmeldungen warten`} aufs Senden` : 'Neue Ideen, Lob oder was dich stört')], wuenscheBlatt, 'wunschkarte'); };
+function wuenscheBlatt() {
+  const alle = wuensche(), offen = nochOffen(alle); if (!alle.length) return wunschBlatt();
+  zeige('Wünsche und Feedback', [
+    el('div.liste', alle.map((w) => knopf([el('div.wunschzeile', el('b', w.text), el('small', `${wunschArt(w).name}, ${datum(w.am)}`)), el('span', w.geteilt ? 'Gesendet' : 'Offen')], () => wunschBlatt(w)))),
+  ], [['Neuer Eintrag', () => wunschBlatt(), offen.length ? '' : 'haupt'], ...(offen.length ? [[offen.length === 1 ? 'Offenen senden' : `Alle ${offen.length} offenen senden`, () => sendeWuensche(offen), 'haupt']] : [])]);
+}
+/** Neu schreiben oder ändern. Jeder Buchstabe ist sofort gespeichert, damit beim Wechsel in eine andere App nichts verloren geht. */
+function wunschBlatt(alt = null) {
+  let w = alt ?? { id: neueId(), art: 'wunsch', text: '', am: Date.now(), version: VERSION, geteilt: null };
+  const text = el('textarea', { rows: '5', maxlength: '2000', 'aria-label': 'Deine Rückmeldung' }), frage = () => { text.placeholder = wunschArt(w).frage; }; text.value = w.text; frage();
+  const merke = (neu) => { w = { ...w, ...neu, geteilt: null }; if (w.text.trim()) setze('wuensche', w); else if (bestand.wuensche.some((x) => x.id === w.id)) entferne('wuensche', w.id); };
+  text.addEventListener('input', () => merke({ text: text.value }));
+  const wahlArt = el('div.wahl', { role: 'group', 'aria-label': 'Worum geht es?' }, Object.entries(WUNSCHARTEN).map(([k, a]) => { const b = knopf(a.name, () => { if (w.art === k) return; merke({ art: k }); frage(); for (const x of wahlArt.children) x.setAttribute('aria-pressed', x === b); }, '', { 'aria-pressed': w.art === k }); return b; }));
+  const voll = (dann) => () => { if (w.text.trim()) dann(); else { melde('Schreib zuerst kurz auf, worum es geht.'); text.focus(); } };
+  zeige(alt ? 'Deine Rückmeldung' : 'Was wünschst du dir?', [wahlArt, text, el('p.matt', 'Du kannst auch über das Mikrofon der Tastatur sprechen. Schick es per WhatsApp oder Mail an den, von dem du die App hast. Dein Vorname, die Version und die Art des Geräts gehen mit.')],
+    [['Senden', voll(() => sendeWuensche([w])), 'haupt'], ['Für später merken', voll(() => { behalte(); ton.gut(); schliesse(); melde('Gemerkt. Du findest es unten auf der Startseite.'); })], ...(alt ? [['Löschen', async () => { await entferne('wuensche', w.id); schliesse(); melde('Gelöscht'); }, 'rot']] : [])], { zu: wunschZu });
+}
+const wunschZu = () => { if (ort === 'start' && !fahrt) start(); };
+async function sendeWuensche(liste) {
+  const r = await teileText(wunschText(liste, profil.name), `ackerlotse-feedback-${zeitName()}.txt`, 'Ackerlotse-Feedback'); if (r === 'abgebrochen') return;
+  // Während das Teilen-Menü offen war, kann sich nichts geändert haben. Gelöschtes trotzdem nicht zurückholen.
+  const da = liste.filter((w) => bestand.wuensche.some((x) => x.id === w.id)); await setze('wuensche', ...da.map((w) => ({ ...w, geteilt: Date.now() })));
+  behalte(); ton.gut(); schliesse(); wunschZu();
+  melde({ geteilt: 'Danke für deine Rückmeldung!', kopiert: 'Der Text ist kopiert. Füge ihn in eine Nachricht ein.', geladen: 'Die Datei liegt jetzt in deinen Downloads.' }[r], 4500);
+}
+
 // ---- Was ist neu ----
 function neuesBlatt(eintraege = NEUES, titel = 'Was ist neu?') {
   zeige(titel, eintraege.map((n) => el('section.neues', el('h3', `Version ${n.version}`, el('span', datum(`${n.am}T12:00`))), el('ul', n.punkte.map((p) => el('li', p))))), [['Fertig', schliesse, 'haupt']]);
@@ -395,6 +425,7 @@ function einstellungen() {
     el('h3', 'App'), installHilfe(), knopf('Was ist neu?', () => neuesBlatt()), such, el('p.matt', `Version ${VERSION}. Neue Versionen lädt die App von selbst und startet nie während einer Fahrt neu.`),
     el('h3', 'Steine teilen'), el('p.matt', 'Bring zwei Handys auf denselben Stand, auch iPhone und Android.'), knopf('Steine und Flächen teilen', austauschBlatt),
     el('h3', 'App teilen'), teilen(),
+    el('h3', 'Wünsche und Feedback'), knopf(bestand.wuensche.length ? `Wünsche und Feedback (${bestand.wuensche.length})` : 'Etwas wünschen oder Feedback geben', wuenscheBlatt),
     el('h3', 'Fehlerberichte'), bestand.berichte.length ? el('div.liste', berichte().map(berichtZeile)) : el('p.matt', 'Noch keine. Tippe beim Fahren oder im Küchentest auf „Hat nicht geklappt“, dann hält die App die Messdaten zum Teilen fest.'),
     el('h3', 'Daten'), el('div.taten', knopf('Alles sichern', sichere), knopf('Sicherung einlesen', () => datei.click())), datei,
     el('p.matt', 'Flächen, Steine und Fahrten liegen nur auf diesem Gerät. Beim Luftbild sieht der Kartendienst des Landes, welchen Ausschnitt du lädst.'),

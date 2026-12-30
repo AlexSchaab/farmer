@@ -7,3 +7,8 @@ export async function teileDatei(text, name, titel) {
   const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10_000);
   return 'geladen';
 }
+/** Reinen Text weitergeben, sonst in die Zwischenablage, sonst als Datei. Gibt 'geteilt', 'abgebrochen', 'kopiert' oder 'geladen' zurück. */
+export async function teileText(text, name, titel) {
+  if (navigator.share) try { await navigator.share({ text }); return 'geteilt'; } catch (e) { if (e.name === 'AbortError') return 'abgebrochen'; }
+  try { await navigator.clipboard.writeText(text); return 'kopiert'; } catch { return teileDatei(text, name, titel); }
+}
