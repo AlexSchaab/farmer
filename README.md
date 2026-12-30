@@ -1,6 +1,6 @@
 # Ackerlotse
 
-Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim nächsten Mal rechtzeitig gewarnt werden. Installierbare PWA, offline nutzbar, ohne Konto. Alle Daten bleiben auf dem Gerät. Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Abhängigkeiten, gleiches Gerüst wie Trubel, Bonbuch und ZapBank.
+Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim nächsten Mal rechtzeitig gewarnt werden. Installierbare PWA, offline nutzbar, ohne Konto. Alle Daten bleiben auf dem Gerät, bis man sie selbst teilt. Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Abhängigkeiten, gleiches Gerüst wie Trubel, Bonbuch und ZapBank.
 
 „Ackerlotse“ ist ein Arbeitsname.
 
@@ -9,6 +9,8 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 `npm start`, dann `http://localhost:8000` öffnen. Tests: `npm test`. Standort und Sensoren gibt es am Handy nur über HTTPS, also über GitHub Pages.
 
 **Küchentest:** Fläche eintragen, „Küchentest“ antippen. Drinnen springt GPS um 10 bis 30 Meter, deshalb zählt die App Schritte und misst die Drehung mit dem Kreisel. Der Kompass stellt nur den Anfang ein und gleicht langsam ab, weil Metall ihn drinnen verbiegt. „Ich stehe am Stein“ stellt den Ort wieder richtig, wenn sich über viele Schritte Fehler summieren. Ein Schritt zählt auf dem Feld als 2, 3,5 oder 6 Meter. Ohne Sensoren, etwa am Rechner, lenkt man mit dem Finger oder den Pfeiltasten.
+
+**Steine teilen:** Ein Gerät schickt eine Datei mit Steinen und Flächen (Teilen-Menü), das andere liest sie ein und führt zusammen. Es gibt keinen Server. Auf Android nimmt die installierte App die Datei auch direkt aus dem Teilen-Menü (`share_target`), iOS kann das nicht. Regeln in `mische()`: Der neuere Stand gewinnt, bis 2,5 Meter Abstand gilt es als derselbe Stein, geräumt gewinnt gegen ältere Treffer. `auch` merkt sich die Kennungen vom anderen Gerät, so ändert zweimal Einlesen nichts. Gelöschte Flächen werden nicht weitergemeldet.
 
 **Fehlerbericht:** „Hat nicht geklappt“ hält die Messwerte fest (`js/protokoll.js`), teilen geht sofort oder später unter Einstellungen. `node werkstatt/bericht.mjs datei.txt` fasst die Datei zusammen und spielt einen Küchentest mit dem aktuellen Rechenweg nach. Berichte einer echten Fahrt enthalten Standorte und gehören nicht in dieses öffentliche Repository, auch nicht in Issues.
 
@@ -28,8 +30,9 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/warner.js`: Welche Steine liegen in der Spur des Mähwerks? Warnt ab der eingestellten Entfernung, mindestens 6 Sekunden vorher
 - `js/erkennung.js`: erkennt eingetragene Flächen, Felder aus der Karte und selbst umfahrene Runden
 - `js/schritte.js`: Küchentest, `js/karte.js`: zeichnet die Karte, `js/geo.js`: Geometrie in Metern
-- `js/db.js`: IndexedDB mit `felder`, `steine`, `fahrten`, dazu Sicherung als Datei
+- `js/db.js`: IndexedDB mit `felder`, `steine`, `fahrten`, `geraeumt`, `berichte`, dazu Sicherung als Datei
 - `js/mitteilung.js`, `js/update.js`, `sw.js`, `stempel.mjs`: Mitteilungen, Offline-Betrieb, Updates
+- `js/austausch.js`: Steine und Flächen packen, prüfen, zusammenführen, `js/datei.js`: Teilen-Menü oder Download
 - `js/teilen.js`: QR-Code und Link zum Weitergeben, fest auf `https://alexschaab.github.io/farmer/`
 - `daten/gebiet.json`: Karte und vorerkannte Felder, gebaut von `werkstatt/gebiet.py`
 

@@ -1,5 +1,7 @@
 // Oberfläche: Startseite, Karte, Flächen eintragen, Fahrt starten, Küchentest, Einstellungen.
-import { behalte, beiFehler, bestand, entferne, ladeAlles, neueId, setze, sicherung, spieleEin } from './db.js';
+import { beschreibe, kennungen, lies, mische, packe } from './austausch.js';
+import { teileDatei, zeitName } from './datei.js';
+import { behalte, beiFehler, bestand, entferne, ladeAlles, neueId, setze, sicherung, spieleEin, uebernimm } from './db.js';
 import { Fahrt } from './fahrt.js';
 import { flaeche, hektar, inFlaeche, innenpunkt, kasten, vereinfacheRing, weite, zurStrecke } from './geo.js';
 import { Gebiet, Karte } from './karte.js';
@@ -54,7 +56,7 @@ function ackerlotse() {
     name: 'Ackerlotse', satz: felder.length ? 'Deine Steinkarte' : 'Tippe auf der Karte auf dein erstes Feld', quelle: '© OpenStreetMap-Mitwirkende',
     vorschau: (c) => karte.vorschau(c, felder.length ? alles() : [1000, -1600, 4000, 1400], felder, steine, felder.length ? 1.2 : 6),
     zahlen: felder.length ? [[String(felder.length), felder.length === 1 ? 'Fläche' : 'Flächen'], [hektar(felder.reduce((s, f) => s + qmVon(f), 0)), 'zusammen'], [String(steine.length), steine.length === 1 ? 'Steinpunkt' : 'Steinpunkte']] : [],
-    oeffne: oeffneKarte, haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', oeffneKarte], ['Küchentest', kuechenWahl]],
+    oeffne: oeffneKarte, haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', oeffneKarte], ['Küchentest', kuechenWahl], ['Steine teilen', austauschBlatt]],
     mehr: [felder.length > 0 && el('section', el('h2', 'Deine Flächen'), el('div.flaechen', felder.map((f) => flaechenKarte(f, steine, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); })))), jahresBand(jahr(bestand.fahrten, j), j)],
   };
 }
@@ -141,7 +143,7 @@ function vorschlagBlatt(v) {
 function benenne(teile, { feld = null, danach } = {}) {
   const eingabe = el('input', { type: 'text', value: feld?.name ?? nameFuer(teile[0]), maxlength: '40', 'aria-label': 'Name der Fläche', enterkeyhint: 'done', autocomplete: 'off' });
   const fertig = async () => {
-    const f = { ...feld, id: feld?.id ?? neueId(), name: eingabe.value.trim() || nameFuer(teile[0]), teile, am: feld?.am ?? Date.now() }; delete f.punkt;
+    const f = { ...feld, id: feld?.id ?? neueId(), name: eingabe.value.trim() || nameFuer(teile[0]), teile, am: feld?.am ?? Date.now(), ...(feld && { geaendert: Date.now() }) }; delete f.punkt;
     await setze('felder', f); behalte(); ton.gut(); schliesse(); melde(feld ? 'Gespeichert' : `„${f.name}“ ist eingetragen`);
     if (danach) danach(f); else { haus(); feldBlatt(f); }
   };
@@ -167,7 +169,7 @@ function loescheFeld(f) {
 function steinBlatt(s) {
   const gruppe = s.gruppe ? bestand.steine.filter((x) => x.gruppe === s.gruppe) : [s];
   zeige(s.gruppe ? 'Steinige Strecke' : 'Stein', el('p', s.gruppe ? `Gemerkt am ${datum(s.am)}, etwa ${gruppe.length * 3} m lang.` : `Gemerkt am ${datum(s.am)}${s.n > 1 ? `, schon ${s.n}× getroffen` : ''}${s.hand ? ', von Hand gesetzt' : s.genau ? `, GPS ±${Math.round(s.genau)} m` : ''}.`),
-    [['Geräumt, weg damit', async () => { await entferne('steine', ...gruppe.map((x) => x.id)); schliesse(); haus(); melde('Entfernt'); }, 'haupt'], ['Bleibt liegen', schliesse]], { offen: true });
+    [['Geräumt, weg damit', async () => { const am = Date.now(); await setze('geraeumt', ...gruppe.flatMap(kennungen).map((id) => ({ id, am }))); await entferne('steine', ...gruppe.map((x) => x.id)); schliesse(); haus(); melde('Entfernt'); }, 'haupt'], ['Bleibt liegen', schliesse]], { offen: true });
   wahl = { stein: s };
 }
 function liste() {
@@ -182,7 +184,7 @@ function steineSetzen(f) { modus = { art: 'stein', liste: [] }; karte.zeige(gren
 function teilDazu(f) { modus = { art: 'teil', feld: f }; werkzeug('Tippe auf die Nachbarfläche, die dazugehört.', knopf('Fertig', () => { const x = modus.feld; haus(); feldBlatt(x); }, 'haupt')); wahl = { feld: f }; karte.neu(); }
 async function tippTeil(p) {
   const v = gebiet?.feldBei(p); if (!v || bestand.felder.some((f) => inFlaeche(f, p))) { melde('Hier ist kein freies Feld erkannt.'); return; }
-  const f = { ...modus.feld, teile: [...modus.feld.teile, v.ring] }; delete f.punkt; await setze('felder', f); modus.feld = f; wahl = { feld: f }; ton.gut(); karte.neu(); melde(`Dazugenommen, jetzt ${hektar(qmVon(f))}`);
+  const f = { ...modus.feld, teile: [...modus.feld.teile, v.ring], geaendert: Date.now() }; delete f.punkt; await setze('felder', f); modus.feld = f; wahl = { feld: f }; ton.gut(); karte.neu(); melde(`Dazugenommen, jetzt ${hektar(qmVon(f))}`);
 }
 /** Neue Fläche einzeichnen oder eine bestehende anpassen */
 function zeichneNeu(f = null) {
@@ -191,7 +193,7 @@ function zeichneNeu(f = null) {
   const fertig = () => {
     const t = zeichnung.teile.filter((r) => r.length > 2 && flaeche(r) > 50); if (!t.length) { melde('Setze mindestens drei Ecken.'); return; }
     const alt = zeichnung.feld; zeichnung = null;
-    if (alt) { const neu = { ...alt, teile: t }; delete neu.punkt; setze('felder', neu); haus(); feldBlatt(neu); melde('Grenze gespeichert'); } else { haus(); benenne(t); }
+    if (alt) { const neu = { ...alt, teile: t, geaendert: Date.now() }; delete neu.punkt; setze('felder', neu); haus(); feldBlatt(neu); melde('Grenze gespeichert'); } else { haus(); benenne(t); }
   };
   werkzeug(f ? 'Ecken ziehen. Kleine Punkte ziehen macht neue Ecken, eine Ecke antippen löscht sie.' : 'Tippe die Ecken deiner Fläche der Reihe nach an.', !f && knopf('Letzte Ecke zurück', () => { zeichnung.teile[0].pop(); karte.neu(); }, 'glas'), knopf('Abbrechen', () => { haus(); if (f) feldBlatt(f); }, 'glas'), knopf('Fertig', fertig, 'haupt'));
   if (!f && karte.s < .3) melde('Zoome zuerst nah an dein Feld heran.');
@@ -303,6 +305,38 @@ async function kueche(f, art) {
   if (art === 'schritte') setTimeout(() => { if (fahrt !== diese || quelle.daten) return; diese.ende(); kuechenBlatt(f); melde('Dieses Gerät meldet keine Bewegung. Nimm „Mit dem Finger lenken“.', 6000); }, 3000);
 }
 
+// ---- Steine von Gerät zu Gerät ----
+function austauschBlatt() {
+  const steine = echteSteine().length, felder = bestand.felder.length, leer = !steine && !felder && !bestand.geraeumt.length;
+  const datei = el('input', { type: 'file', accept: '.txt,.json,text/plain,application/json', hidden: true, 'aria-label': 'Datei mit Steinen', onchange: async () => { const f = datei.files[0]; if (f) empfange(await f.text()); } });
+  zeige('Steine teilen', [
+    el('p', 'Schick deine Steine und Flächen als Datei an ein anderes Handy, zum Beispiel über WhatsApp oder Mail. Dort werden sie mit den vorhandenen zusammengeführt, nichts wird doppelt.'),
+    !leer && el('p.matt', `Bereit zum Senden: ${anzahl(steine)} und ${felder} ${felder === 1 ? 'Fläche' : 'Flächen'}. Fahrten und Profil bleiben hier, nur dein Vorname geht mit.`),
+    el('h3', 'Auf dem anderen Handy'),
+    el('ol', el('li', 'Datei speichern, in WhatsApp über „Teilen“ und dann „In Dateien sichern“ (iPhone) oder in die Downloads (Android).'), el('li', 'Hier auf „Datei einlesen“ tippen und sie auswählen.')),
+    el('p.matt', 'Auf Android geht es auch direkt: die Datei über „Teilen“ an Ackerlotse schicken, wenn die App installiert ist.'), datei,
+  ], [...(leer ? [] : [['Steine senden', sende, 'haupt']]), ['Datei einlesen', () => datei.click(), leer ? 'haupt' : '']]);
+}
+async function sende() { const r = await teileDatei(packe(bestand, profil.name), `ackerlotse-steine-${zeitName()}.txt`, 'Ackerlotse-Steine'); if (r === 'geladen') melde('Die Datei liegt jetzt in deinen Downloads.', 4500); }
+/** Zeigt erst, was sich ändern würde. Gespeichert wird nach dem Tipp. */
+function empfange(text) {
+  let paket; try { paket = lies(text); } catch (e) { melde(e.message, 6000); return; }
+  const punkte = beschreibe(mische(bestand, paket).zahlen), titel = paket.von ? `Steine von ${paket.von}` : 'Steine empfangen';
+  const los = async () => {
+    try { await uebernimm(mische(bestand, paket)); } catch { melde('Speichern hat nicht geklappt. Es wurde nichts geändert.', 6000); return; }
+    behalte(); ton.gut(); schliesse(); ansicht(); if (bestand.felder.length) karte.zeige(alles());
+    if (punkte.length) zeige('Zusammengeführt', [el('p', `Hier sind jetzt ${anzahl(echteSteine().length)} und ${bestand.felder.length} ${bestand.felder.length === 1 ? 'Fläche' : 'Flächen'}.`), el('p.matt', 'Damit das andere Handy auch deine Steine bekommt, schick deinen Stand zurück.')], [['Fertig', schliesse, 'haupt'], ['Zurückschicken', sende]]);
+  };
+  if (punkte.length) { zeige(titel, [el('ul', punkte.map((p) => el('li', p))), el('p.matt', 'Deine eigenen Steine und Flächen bleiben erhalten. Nur was als geräumt gemeldet ist, verschwindet.')], [['Zusammenführen', los, 'haupt'], ['Abbrechen', schliesse]]); return; }
+  zeige(titel, el('p', 'Hier ist schon alles drin, es gibt nichts Neues.'), [['Fertig', los, 'haupt']]);
+}
+/** Android: Datei kam über das Teilen-Menü, sw.js hat sie abgelegt. */
+async function holeEingang() {
+  if (!('caches' in window) || !await caches.has('ackerlotse-eingang')) return;
+  const r = await (await caches.open('ackerlotse-eingang')).match('eingang'), text = await r?.text(); await caches.delete('ackerlotse-eingang');
+  if (text != null) empfange(text);
+}
+
 // ---- Was ist neu ----
 function neuesBlatt(eintraege = NEUES, titel = 'Was ist neu?') {
   zeige(titel, eintraege.map((n) => el('section.neues', el('h3', `Version ${n.version}`, el('span', datum(`${n.am}T12:00`))), el('ul', n.punkte.map((p) => el('li', p))))), [['Fertig', schliesse, 'haupt']]);
@@ -317,7 +351,7 @@ function zahl(text, k, min, max, schritt, einheit) {
 function einstellungen() {
   const such = knopf('Nach neuer Version suchen', async () => { such.disabled = true; such.textContent = 'Suche läuft …'; const r = await updates?.suche() ?? 'ohne'; such.textContent = { neu: 'Neue Version wird geladen', aktuell: 'Du hast die neueste Version', offline: 'Gerade kein Internet', ohne: 'Hier nicht möglich' }[r]; });
   const thema = el('div.wahl', { role: 'group', 'aria-label': 'Darstellung' }, [['auto', 'Wie Handy'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([w, t]) => knopf(t, () => { stelle('thema', w); faerbe(); for (const x of thema.children) x.setAttribute('aria-pressed', x.textContent === t); }, '', { 'aria-pressed': werte.thema === w })));
-  const datei = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => { try { const d = await spieleEin(await datei.files[0].text()); if (d.profil) { profil = sauberesProfil(d.profil); speicher.setze('profil', profil); } schliesse(); ansicht(); karte.zeige(alles()); melde(`Eingelesen: ${d.felder.length} Flächen, ${anzahl(d.steine.length)}`); } catch (e) { melde(e instanceof SyntaxError ? 'Das ist keine Ackerlotse-Sicherung.' : e.message, 5000); } } });
+  const datei = el('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', hidden: true, onchange: async () => { try { const text = await datei.files[0].text(); if (/^\s*\{[^[]*"typ":"austausch"/.test(text)) return empfange(text); const d = await spieleEin(text); if (d.profil) { profil = sauberesProfil(d.profil); speicher.setze('profil', profil); } schliesse(); ansicht(); karte.zeige(alles()); melde(`Eingelesen: ${d.felder.length} Flächen, ${anzahl(d.steine.length)}`); } catch (e) { melde(e instanceof SyntaxError ? 'Das ist keine Ackerlotse-Sicherung.' : e.message, 5000); } } });
   zeige('Einstellungen', [
     knopf('Name, Hof und Pferd', profilBlatt),
     el('h3', 'Mähwerk und Warnung'), zahl('Arbeitsbreite', 'breite', 1, 12, .5, 'm'), zahl('Mähwerk vor dem Handy', 'versatz', -10, 10, .5, 'm'), el('p.matt', 'Minus heißt: Das Mähwerk hängt hinten.'), zahl('Warnen ab', 'abstand', 10, 80, 5, 'm'), el('p.matt', 'Bei schneller Fahrt warnt die App früher, mindestens 6 Sekunden vorher.'),
@@ -325,6 +359,7 @@ function einstellungen() {
     el('h3', 'Mitteilungen'), mitteilungZeile(),
     el('h3', 'Darstellung'), thema,
     el('h3', 'App'), installHilfe(), knopf('Was ist neu?', () => neuesBlatt()), such, el('p.matt', `Version ${VERSION}. Neue Versionen lädt die App von selbst und startet nie während einer Fahrt neu.`),
+    el('h3', 'Steine teilen'), el('p.matt', 'Bring zwei Handys auf denselben Stand, auch iPhone und Android.'), knopf('Steine und Flächen teilen', austauschBlatt),
     el('h3', 'App teilen'), teilen(),
     el('h3', 'Fehlerberichte'), bestand.berichte.length ? el('div.liste', berichte().map(berichtZeile)) : el('p.matt', 'Noch keine. Tippe beim Fahren oder im Küchentest auf „Hat nicht geklappt“, dann hält die App die Messdaten zum Teilen fest.'),
     el('h3', 'Daten'), el('div.taten', knopf('Alles sichern', sichere), knopf('Sicherung einlesen', () => datei.click())), datei,
@@ -384,3 +419,4 @@ const gesehen = speicher.lies('version', 0);
 if (gesehen && gesehen < VERSION && seit(gesehen).length) neuesBlatt(seit(gesehen), 'Neu für dich');
 speicher.setze('version', VERSION);
 wacheUpdates({ frei: () => !fahrt && !zeichnung && !modus && !blatt.firstChild, melde, geladen: () => teileMit('Neue Version von Ackerlotse', 'Sie ist geladen und startet beim nächsten Öffnen.', 'version') }).then((u) => { updates = u; }).catch(() => {});
+if (daten.status === 'fulfilled') holeEingang().catch(() => {});

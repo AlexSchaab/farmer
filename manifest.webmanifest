@@ -11,6 +11,12 @@
   "background_color": "#1a211f",
   "theme_color": "#1a211f",
   "categories": ["productivity", "navigation"],
+  "share_target": {
+    "action": "empfang",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": { "files": [{ "name": "datei", "accept": ["text/plain", ".txt", "application/json", ".json"] }] }
+  },
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
