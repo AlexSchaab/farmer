@@ -15,6 +15,13 @@ const quadrat = (x, y, a) => [[x, y], [x + a, y], [x + a, y + a], [x, y + a]];
 let same = 7; const zufall = () => (same = same * 16807 % 2147483647) / 2147483647;
 const rausch = (s) => s * Math.sqrt(-2 * Math.log(zufall())) * Math.cos(2 * Math.PI * zufall());
 
+import { NEUES, seit } from '../js/neues.js';
+import { VERSION } from '../js/version.js';
+
+test('Neuerungen: oberster Eintrag passt zur Version, Reihenfolge stimmt', () => {
+  assert.equal(NEUES[0].version, VERSION); assert.ok(NEUES.every((n, i) => n.punkte.length && !Number.isNaN(Date.parse(n.am)) && (!i || n.version < NEUES[i - 1].version)));
+  assert.deepEqual(seit(VERSION), []); assert.equal(seit(VERSION - 1).length, 1);
+});
 test('Meter und Grad passen zusammen', () => {
   const p = hin(7.911, 50.5295), [lon, lat] = her(p);
   assert.ok(Math.abs(lon - 7.911) < 1e-9 && Math.abs(lat - 50.5295) < 1e-9);
