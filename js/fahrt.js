@@ -3,8 +3,9 @@ import { UEBUNG, uebungsStufe } from './anleitung.js';
 import { art, auswahl, katVon, warnName } from './arten.js';
 import { bestand, neueId, setze, entferne } from './db.js';
 import { daneben, Erkennung } from './erkennung.js';
-import { drehung, hektar, weite } from './geo.js';
-import { geraetOrt, getan, Nachlauf, rat, versetzt } from './geraete.js';
+import { besitzer } from './landwirte.js';
+import { drehung, hektar, inFlaeche, weite } from './geo.js';
+import { geraetOrt, getan, meter, Nachlauf, rat, versetzt } from './geraete.js';
 import { el, knopf, melde, sprich, ton, wachBleiben, werte } from './kern.js';
 import { artKacheln } from './artwahl.js';
 import { teileMit } from './mitteilung.js';
@@ -19,14 +20,16 @@ const REAKTION = 1; // s: So lange braucht man vom Rumms bis zum Tipp
  * protokoll: schreibt mit, was passiert. beiFehlschlag(): „Hat nicht geklappt“ angetippt
  * beiVerboten(): auf „Standort erlauben“ getippt
  * landwirt: Landwirt, für den gefahren wird, null für den eigenen Hof. Gewarnt wird immer vor allem, egal wem die Fläche gehört.
- * geraet, masse: womit gefahren wird, siehe masse() in geraete.js. Gilt für die ganze Fahrt.
+ * auto: Niemand hat den Landwirt ausgewählt. Dann folgt er der Fläche, am Ende zählt die mit den meisten gefahrenen Metern.
+ * geraet, masse: womit gefahren wird, siehe masse() in geraete.js. Gilt für die ganze Fahrt, setzeGeraet() berichtigt eine falsche Wahl.
+ * beiGeraet(): im Stand auf das Gerät getippt. beiRollt(): Der Schlepper fährt an
  * ziel: vor der Fahrt gewählte Fläche. beiFern({ weg, auf }): Der Standort passt nicht dazu. beiDa(): Er passt.
  * beiFeld(feld): auf eine eingetragene Fläche gefahren. beiVorschlag(v), beiRunde(ring): neue Fläche erkannt. beiEnde(bilanz)
  */
 export class Fahrt {
-  constructor({ karte, quelle, test = null, feld = null, landwirt = null, vorschlag, beiFeld, beiVorschlag, beiRunde, beiEnde, protokoll, beiFehlschlag, beiVerboten, geraet = null, masse = null, ziel = null, beiFern, beiDa }) {
-    Object.assign(this, { karte, quelle, test, feld, landwirt, beiFeld, beiEnde, beiVorschlag, beiRunde, protokoll, beiFehlschlag, beiVerboten, geraet, ziel, beiFern, beiDa, masse: test ? TEST : masse });
-    this.nachlauf = new Nachlauf(); this.bahn = []; this.getan = geraet ? getan(geraet) : 'befahren';
+  constructor({ karte, quelle, test = null, feld = null, landwirt = null, vorschlag, beiFeld, beiVorschlag, beiRunde, beiEnde, protokoll, beiFehlschlag, beiVerboten, geraet = null, masse = null, ziel = null, beiFern, beiDa, auto = false, beiGeraet, beiRollt }) {
+    Object.assign(this, { karte, quelle, test, feld, landwirt, beiFeld, beiEnde, beiVorschlag, beiRunde, protokoll, beiFehlschlag, beiVerboten, geraet, ziel, beiFern, beiDa, auto, beiGeraet, beiRollt, masse: test ? TEST : masse });
+    this.auf = new Map(); this.nachlauf = new Nachlauf(); this.bahn = []; this.getan = geraet ? getan(geraet) : 'befahren';
     this.warner = new Warner(); this.weg = []; this.meter = 0; this.gemerkt = 0; this.lupe = 1; this.strecke = null; this.warnung = null; this.letzteSprache = 0;
     this.id = neueId(); this.start = Date.now(); this.gesichert = Date.now();
     this.erkennung = new Erkennung({ felder: () => bestand.felder, vorschlag, breite: this.masse.flaeche });
@@ -52,9 +55,29 @@ export class Fahrt {
     const lupe = (t, f, l) => knopf(t, () => { this.lupe = Math.max(.3, Math.min(3, this.lupe * f)); }, 'rund', { 'aria-label': l });
     this.amStein = knopf(['Ich stehe', el('br'), 'am Stein'], () => this.gleicheAb(), 'hilfsknopf'); this.amStein.hidden = true;
     this.hilfe = el(`div.hilfe${this.test === 'lenken' ? '.lenkt' : ''}`, this.amStein, knopf(['Hat nicht', el('br'), 'geklappt'], () => this.beiFehlschlag(), 'hilfsknopf'));
-    this.sicht = el('div.fahrt', this.oben, this.alarm, this.baueLehrer(), el('div.lupe', lupe('+', 1.35, 'Näher'), lupe('−', 1 / 1.35, 'Weiter weg')), this.zurueck, this.hilfe,
+    this.sicht = el('div.fahrt', this.oben, this.alarm, this.bauePille(), this.baueLehrer(), el('div.lupe', lupe('+', 1.35, 'Näher'), lupe('−', 1 / 1.35, 'Weiter weg')), this.zurueck, this.hilfe,
       this.test === 'lenken' && this.steuerfeld(), el('div.werkzeug', el('div.stapel', this.anderesKnopf, this.streckenKnopf), this.steinKnopf, knopf(['Fahrt', el('br'), 'beenden'], () => this.ende(), 'neben')));
     document.getElementById('app').replaceChildren(this.sicht);
+  }
+  /** Womit fahre ich? Steht nur im Stand da: Zum Nachsehen vor dem ersten Meter und zum Ändern, falls das falsche Gerät gewählt war. */
+  bauePille() {
+    if (this.test) return null;
+    this.pille = knopf('', () => this.beiGeraet(), 'pille', { 'aria-haspopup': 'dialog' }); this.pillenText(); return this.pille;
+  }
+  pillenText() { this.pille.replaceChildren(el('span', el('b', `${this.geraet.name}, ${meter(this.geraet.breite)}`), el('small', this.geraet.gemessen ? 'Ist das Gerät richtig?' : 'Maße noch nicht nachgemessen')), el('span', 'Ändern')); }
+  zeigePille(l) {
+    if (!this.pille) return;
+    const jetzt = Date.now(), rollt = !this.ohneOrt && l?.tempo > 1; if (rollt || this.steht == null) this.steht = rollt ? jetzt : 0;
+    if (rollt && !this.pille.hidden) this.beiRollt?.();
+    this.pille.hidden = rollt || !!this.warnung || jetzt - this.steht < 4000;
+  }
+  /** Falsches Gerät gewählt: Bahn, Fläche und Warnung gelten rückwirkend für das richtige. Schon gemerkte Steine bleiben, wo sie sind. */
+  setzeGeraet(geraet, masse) {
+    if (this.aus || this.test) return;
+    Object.assign(this, { geraet, masse, getan: getan(geraet), nachlauf: new Nachlauf(), zahlenAlt: null }); this.erkennung.breite = masse.flaeche;
+    this.bahn = this.weg.map((p, i) => { const w = geraetOrt({ x: p.x, y: p.y, kurs: p.kurslos ? null : p.kurs }, masse); return { x: w.x, y: w.y, kurs: w.kurs ?? 0, ...((p.neu || this.weg[i - 1]?.kurslos) && { neu: true }) }; });
+    if (this.protokoll) this.protokoll.masse = { ...masse, art: geraet.typ }; this.protokoll?.sag('geraet', { art: geraet.typ }); this.pillenText();
+    if (bestand.fahrten.some((f) => f.id === this.id)) this.sichere();
   }
   /** Führung: im Küchentest Schritt für Schritt, bei einer echten Fahrt nur im Stand, damit nichts vom Fahren ablenkt. */
   baueLehrer() {
@@ -139,17 +162,18 @@ export class Fahrt {
     if (this.aus) return;
     const jetzt = Date.now(), l = this.quelle.lage(jetzt), alt = !l || l.alter > 6000;
     this.lage = l; this.ohneOrt = alt;
-    if (alt) { this.zeigeLage(l); this.zeigeWarnung(null); return; }
+    if (alt) { this.zeigeLage(l); this.zeigeWarnung(null); this.zeigePille(null); return; }
     if (this.protokoll && jetzt - (this.notiert ?? 0) > (this.test ? 390 : 990)) { this.notiert = jetzt; this.protokoll.nimm('ort', performance.now(), l.x * 10, l.y * 10, (l.kurs ?? 0) * 100, l.tempo * 100); }
     if (this.test === 'schritte') this.pruefeAbgleich();
     this.pruefeZiel(l);
     this.nachlauf.folge(l, this.masse);
     const w = this.warner.pruefe(l, this.steine.filter((s) => !this.strecke || s.gruppe !== this.strecke.gruppe), this.werte); this.w = w;
-    this.zeigeWarnung(w); this.fuehre(l, w);
+    this.zeigeWarnung(w); this.zeigePille(l); this.fuehre(l, w);
+    if (!this.test && !this.geschaut && l.genau <= 15) { this.geschaut = true; const f = !this.feld && bestand.felder.find((x) => inFlaeche(x, [l.x, l.y])); if (f) this.betritt(f); } // im Stand sofort, nicht erst nach ein paar Metern
     if (this.strecke && l.tempo > 0) this.streckenPunkt(l);
     const letzter = this.weg.at(-1), m = letzter ? Math.hypot(l.x - letzter.x, l.y - letzter.y) : 0;
     if (!letzter || (m > 1.5 && l.tempo > .3)) {
-      const sprung = m > 40 || this.gesprungen; this.gesprungen = false; if (letzter && !sprung) this.meter += m;
+      const sprung = m > 40 || this.gesprungen; this.gesprungen = false; if (letzter && !sprung) { this.meter += m; if (this.feld) this.auf.set(this.feld.id, (this.auf.get(this.feld.id) ?? 0) + m); }
       this.weg.push({ x: l.x, y: l.y, kurs: l.kurs ?? 0, ...((!letzter || sprung) && { neu: true }) });
       const w = geraetOrt(l, this.masse, this.nachlauf.knick); this.bahn.push({ x: w.x, y: w.y, kurs: w.kurs ?? 0, ...((!letzter || sprung || letzter.kurslos) && { neu: true }) }); if (l.kurs == null) this.weg.at(-1).kurslos = true;
       // Für die Fläche zählt die Spur des Geräts, aber nur seitlich: In Kurven schwenkt es sonst über den Rand.
@@ -171,13 +195,20 @@ export class Fahrt {
   }
   erkenne(p, genau) {
     const e = this.erkennung.punkt(p, genau); if (!e) return;
-    if (e.art === 'feld') { this.feld = e.feld; ton.gut(); melde(`Du bist auf „${e.feld.name}“`); this.beiFeld?.(e.feld); }
+    if (e.art === 'feld') this.betritt(e.feld);
     else if (e.art === 'raus') this.feld = null;
     else if (e.art === 'vorschlag') this.beiVorschlag(e.vorschlag); else this.beiRunde(e.ring);
   }
-  setzeLandwirt(l) { this.landwirt = l; if (bestand.fahrten.some((f) => f.id === this.id)) this.sichere(); }
-  setzeFeld(f) { this.feld = this.erkennung.feld = f; this.erkennung.leer(); }
-  sichere() { this.gesichert = Date.now(); if (this.meter < 30) return; setze('fahrten', { id: this.id, start: this.start, ende: Date.now(), feld: (this.zuletztAuf = this.feld?.id ?? this.zuletztAuf ?? null), landwirt: this.landwirt?.id ?? null, meter: Math.round(this.meter), breite: this.masse.flaeche, geraet: this.geraet?.name, weg: this.weg.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]) }); }
+  betritt(f) {
+    this.feld = this.erkennung.feld = f; if (this.auto) this.landwirt = besitzer(f);
+    ton.gut(); melde(`Du bist auf „${f.name}“${this.auto && this.landwirt ? ` von ${this.landwirt.name}` : ''}`); if (!this.auto) this.beiFeld?.(f);
+  }
+  /** Auf welcher Fläche war man am längsten? Wer auf dem Heimweg über eine andere fährt, hat die nicht bearbeitet. */
+  hauptfeld() { const id = [...this.auf].sort((a, b) => b[1] - a[1])[0]?.[0]; return bestand.felder.find((f) => f.id === id) ?? null; }
+  fuerWen() { const f = this.auto && this.hauptfeld(); return f ? besitzer(f) : this.landwirt; }
+  setzeLandwirt(l) { this.auto = false; this.landwirt = l; if (bestand.fahrten.some((f) => f.id === this.id)) this.sichere(); }
+  setzeFeld(f) { this.feld = this.erkennung.feld = f; if (this.auto) this.landwirt = besitzer(f); this.erkennung.leer(); }
+  sichere() { this.gesichert = Date.now(); if (this.meter < 30) return; setze('fahrten', { id: this.id, start: this.start, ende: Date.now(), feld: this.hauptfeld()?.id ?? null, landwirt: this.fuerWen()?.id ?? null, meter: Math.round(this.meter), breite: this.masse.flaeche, geraet: this.geraet?.name, geraetId: this.geraet?.id, weg: this.weg.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]) }); }
 
   zeigeWarnung(w) {
     const n = w?.naechster;
@@ -199,7 +230,7 @@ export class Fahrt {
     } else if (this.piep && jetzt > this.piep && this.lage.tempo > 0) { ton.nah(); this.piep = jetzt + Math.max(220, Math.min(1500, n.weg * 70)); }
   }
   zeigeLage(l) {
-    const titel = this.test ? 'Küchentest' : this.feld?.name ?? 'Unbekannte Fläche';
+    const titel = this.test ? 'Küchentest' : this.feld?.name ?? (this.meter > 30 ? 'Unbekannte Fläche' : 'Suche Fläche …');
     const g = this.quelle.grob, zustand = this.test ? (this.test === 'schritte' ? `${this.quelle.schritte} Schritte` : 'Virtueller Schlepper') : this.ohneOrt ? this.quelle.verboten ? 'Standort erlauben' : (g ? `GPS noch ungenau, ±${Math.round(g)} m` : 'Warte auf GPS …') : `GPS ±${Math.max(1, Math.round(l.genau))} m`;
     const art = this.test ? 'gut' : this.ohneOrt ? 'schlecht' : l.genau <= 5 ? 'gut' : l.genau <= 12 ? 'mittel' : 'schlecht';
     const wem = this.landwirt?.name, neu = [titel, zustand, art, wem].join('|'); if (neu !== this.kopfAlt) { this.kopfAlt = neu; this.kopf.replaceChildren(el('b', titel), ...(wem ? [el('span.fuer', `für ${wem}`)] : []), !this.test && this.ohneOrt && this.quelle.verboten ? knopf(zustand, () => this.beiVerboten(), `gps ${art} sperre`) : el(`span.gps.${art}`, zustand)); }
@@ -236,7 +267,7 @@ export class Fahrt {
   }
   ende() {
     if (!this.halt()) return;
-    if (!this.test) { this.sichere(); if (this.feld) setze('felder', { ...bestand.felder.find((f) => f.id === this.feld.id) ?? this.feld, zuletzt: Date.now() }); }
-    this.beiEnde({ id: this.id, landwirt: this.landwirt, meter: this.meter, qm: this.meter * this.masse.flaeche, getan: this.getan, geraet: this.geraet, dauer: Date.now() - this.start, steine: this.gemerkt, test: this.test, feld: this.feld, ort: this.blick, protokoll: this.protokoll });
+    if (!this.test) { this.sichere(); const haupt = this.hauptfeld(), da = bestand.felder.filter((f) => f === haupt || this.auf.get(f.id) >= 100); if (da.length) setze('felder', ...da.map((f) => ({ ...f, zuletzt: Date.now() }))); }
+    this.beiEnde({ id: this.id, landwirt: this.fuerWen(), meter: this.meter, qm: this.meter * this.masse.flaeche, getan: this.getan, geraet: this.geraet, dauer: Date.now() - this.start, steine: this.gemerkt, test: this.test, feld: this.test ? this.feld : this.hauptfeld() ?? this.feld, ort: this.blick, protokoll: this.protokoll });
   }
 }

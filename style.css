@@ -217,3 +217,25 @@ geolocation{justify-self:center;height:54px;padding:0 1.2em;border:1px solid var
 .fahrt:has(.frage) .lehrer{display:none}
 .fahrt:has(.lehrer) .hilfe.lenkt{display:none}
 @media (orientation:landscape) and (max-height:620px){.fuss .tipp{position:fixed;left:calc(424px + var(--links));right:calc(12px + var(--rechts));bottom:calc(20px + var(--unten));max-height:calc(100% - 110px);overflow-y:auto;font-size:15px}}
+
+/* Startkarte: wo, womit, los */
+.startkarte{display:grid;gap:14px;padding:14px;border-radius:26px;background:color-mix(in srgb,var(--text) 7%,var(--grund));box-shadow:0 10px 30px rgba(0,0,0,.26)}
+.wo{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;min-height:60px;padding:8px 14px;border-radius:18px;background:var(--glas2);text-align:left}
+.wo b,.wo small{display:block;overflow-wrap:anywhere;line-height:1.25}.wo b{font-size:20px;font-weight:780}.wo small{font-size:14.5px;color:var(--matt)}
+.wo>span:last-child,.pille>span:last-child{font-size:15px;font-weight:650;color:var(--akzent)}.wo .zeichen{width:26px;height:26px;color:var(--matt)}.wo.da .zeichen{color:var(--gut)}
+.womit{display:grid;gap:10px}.modul .womit h2{margin:2px 4px 0;font-size:17px;font-weight:700;color:var(--matt)}
+.gespann{display:flex;gap:10px;overflow-x:auto;margin:0 -14px;padding:2px 14px;scrollbar-width:none;touch-action:pan-x pan-y;position:relative}.gespann::-webkit-scrollbar{display:none}
+.geraetkachel{flex:0 0 128px;display:grid;align-content:start;gap:2px;padding:6px 8px 10px;border-radius:18px;background:var(--glas2);border:3px solid transparent;text-align:center}
+.geraetkachel[aria-pressed=true]{border-color:var(--akzent);background:color-mix(in srgb,var(--akzent) 14%,transparent)}
+.geraetkachel b{font-size:15px;font-weight:700;line-height:1.15;overflow-wrap:anywhere;hyphens:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.geraetkachel small{font-size:13px;color:var(--matt);line-height:1.25}
+.klein{display:block;height:74px}.klein.skizze{background:none}.klein svg{display:block;width:100%;height:100%}.geraetkachel .hier{color:var(--akzent);font-weight:700}.plus{display:grid;place-items:center;font-size:38px;font-weight:500;color:var(--akzent)}
+.wer .traktorchip{padding:4px 16px}
+.messen{min-height:44px;padding:6px 14px;border-radius:14px;border:1.5px solid var(--mittel);font-size:15px;font-weight:650;line-height:1.25;text-align:left}
+.geraetwahl .gespann{flex-wrap:wrap;margin:0;padding:0}.geraetwahl .geraetkachel{flex:1 1 128px;max-width:200px}
+.pille{display:flex;justify-content:space-between;align-items:center;gap:14px;width:100%;max-width:620px;min-height:54px;margin-top:10px;padding:6px 16px;border-radius:18px;text-align:left;background:var(--glas);border:1px solid var(--kante);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.pille b,.pille small{display:block;line-height:1.25;overflow-wrap:anywhere}.pille b{font-weight:750}.pille small{font-size:13.5px;color:var(--matt)}
+@media (orientation:landscape) and (max-height:620px){.pille{max-width:min(56vw,560px)}
+  .startkarte{gap:9px;padding:10px 12px 12px}.modul .womit h2{display:none}.wo{min-height:50px;padding:4px 12px}.klein{height:50px}.geraetkachel{padding:3px 8px 6px}.geraetkachel b{-webkit-line-clamp:1}.startkarte .haupt.gross{min-height:54px}.start:has(.startkarte) .module{padding-top:calc(8px + var(--oben))}}
+/* „Losfahren“ gehört ohne Scrollen ins Bild, deshalb macht das Titelbild Platz. */
+@media (max-width:819px) and (orientation:portrait){.start:has(.startkarte):not(:has(.schritte)) .hof{height:clamp(226px,100dvh - 440px,660px)}}
+.frage .artzeichen{color:#fff;font-size:16px}
