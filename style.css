@@ -193,3 +193,8 @@ textarea{width:100%;min-height:100px;border-radius:16px;border:2px solid var(--k
 @media (max-height:720px){.skizze.fest{position:static}}
 @media (max-width:360px){.inhalt>.wahl button{padding:0 6px;font-size:15px}.zahlen span:nth-child(2){display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Abgelehnte Rechte. Den Knopf <geolocation> zeichnet Chrome, erlaubt sind nur wenige Angaben mit gutem Kontrast. */
+.recht{display:grid;gap:12px}.recht ol{gap:10px}
+geolocation{justify-self:center;height:54px;padding:0 1.2em;border:1px solid var(--aufakzent);border-radius:16px;background-color:var(--akzent);color:var(--aufakzent);font-size:18px;font-weight:700}
+.sperre{min-height:44px;margin:2px 0 -6px;padding:0;color:var(--text);font-weight:700;text-decoration:underline;text-underline-offset:3px}

@@ -49,23 +49,23 @@ export class Filter {
 
 /** Echtes GPS. melde(art): 'verboten' | 'weg' | 'da'. protokoll: schreibt jede rohe Messung mit */
 export function gps(melde, protokoll) {
-  const f = new Filter(); let id = null, letzte = 0, wache;
+  const f = new Filter(); let id = null, letzte = 0, wache, verboten = false;
   const starte = () => {
     if (id != null) navigator.geolocation.clearWatch(id);
     id = navigator.geolocation.watchPosition((g) => {
       const c = g.coords, [x, y] = hin(c.longitude, c.latitude);
-      letzte = Date.now(); melde('da');
+      letzte = Date.now(); verboten = false; melde('da');
       protokoll?.nimm('gps', performance.now(), x * 10, y * 10, c.accuracy * 10, c.speed == null ? -1 : c.speed * 100, c.heading == null || Number.isNaN(c.heading) ? -1 : c.heading * 10, Date.now() - g.timestamp);
       if (c.accuracy > 60) { f.grob = c.accuracy; return; }
       f.grob = null;
       // Manche Geräte liefern Zeitstempel mit eigener Uhr. Dann zählt die Ankunft.
       const t = Math.abs(Date.now() - g.timestamp) < 5000 ? g.timestamp : Date.now();
       f.miss({ x, y, t, genau: c.accuracy, tempo: c.speed ?? undefined, kurs: c.heading == null || Number.isNaN(c.heading) ? undefined : c.heading * Math.PI / 180 });
-    }, (e) => melde(e.code === 1 ? 'verboten' : 'weg'), { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 });
+    }, (e) => { verboten = e.code === 1; melde(verboten ? 'verboten' : 'weg'); }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 });
   };
   if (!navigator.geolocation) { melde('weg'); return { lage: () => null, stopp() {} }; }
   starte();
   // iOS lässt die Ortung nach dem Zurückkehren manchmal hängen: neu anstoßen.
   wache = setInterval(() => { if (!document.hidden && letzte && Date.now() - letzte > 12_000) { letzte = Date.now(); melde('weg'); starte(); } }, 3000);
-  return { lage: (t = Date.now()) => f.lage(t), get grob() { return f.grob; }, stopp() { navigator.geolocation.clearWatch(id); clearInterval(wache); } };
+  return { lage: (t = Date.now()) => f.lage(t), get grob() { return f.grob; }, get verboten() { return verboten; }, /** nach einem Nein noch einmal fragen */ neu() { verboten = false; starte(); }, stopp() { navigator.geolocation.clearWatch(id); clearInterval(wache); } };
 }
