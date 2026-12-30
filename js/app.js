@@ -2,7 +2,7 @@
 import { ersteSchritte, HILFE } from './anleitung.js';
 import { art, auswahl, baueKategorie, eigene, katVon, zaehle } from './arten.js';
 import { artKacheln, artZeichen, farbWahl } from './artwahl.js';
-import { beschreibe, kennungen, lies, mische, packe } from './austausch.js';
+import { alsLink, auspacken, beschreibe, kennungen, lies, mische, packe } from './austausch.js';
 import { teileDatei, teileText, zeitName } from './datei.js';
 import { behalte, beiFehler, bestand, entferne, ladeAlles, neueId, setze, sicherung, spieleEin, uebernimm } from './db.js';
 import { Fahrt } from './fahrt.js';
@@ -21,7 +21,7 @@ import { baueBericht, Protokoll, teileBericht } from './protokoll.js';
 import { lenkOrtung, schrittOrtung, sensorenErlaubt } from './schritte.js';
 import { flaechenKarte, jahresBand, kopf, startseite } from './start.js';
 import { brauchbar, sortiert, standort, zuletztAuf } from './startklar.js';
-import { teilen } from './teilen.js';
+import { ADRESSE, teilen } from './teilen.js';
 import { erklaerung, merker, nieKnopf, tipp as tippKasten } from './tipps.js';
 import { wacheUpdates } from './update.js';
 import { VERSION } from './version.js';
@@ -143,7 +143,7 @@ function ackerlotse() {
     name: 'Ackerlotse', satz: felder.length ? 'Deine Steinkarte' : 'Tippe auf der Karte auf dein erstes Feld', quelle: '© OpenStreetMap-Mitwirkende', vorab: schritteKarte(),
     vorschau: (c) => karte.vorschau(c, felder.length ? alles() : [1000, -1600, 4000, 1400], felder, steine, felder.length ? 1.2 : 6),
     zahlen: felder.length ? [[String(felder.length), felder.length === 1 ? 'Fläche' : 'Flächen'], [hektar(felder.reduce((s, f) => s + qmVon(f), 0)), 'zusammen'], [String(steine.length), steine.length === 1 ? 'Hindernis' : 'Hindernisse']] : [],
-    oeffne: () => oeffneKarte(), start: felder.length || bestand.fahrten.length ? startKarte() : null, haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', () => oeffneKarte()], ['Küchentest', kuechenWahl], ['Steine teilen', austauschBlatt], ['Traktor und Geräte', geraeteBlatt]],
+    oeffne: () => oeffneKarte(), start: felder.length || bestand.fahrten.length ? startKarte() : null, haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', () => oeffneKarte()], ['Küchentest', kuechenWahl], ['Steine teilen', austauschBlatt], ...(iphoneApp() ? [['Steine einfügen', fuegeEin]] : []), ['Traktor und Geräte', geraeteBlatt]],
     mehr: [hilfeKarte(), landTeil(), felder.length > 0 && el('section', el('h2', landwirte().length ? 'Alle Flächen' : 'Deine Flächen'), el('div.flaechen', felder.map((f) => flaechenKarte(f, steine, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); }, wem(f, karte.dunkel))))), jahresBand(jahr(bestand.fahrten, j), j)],
   };
 }
@@ -513,36 +513,76 @@ async function kueche(f, art) {
 }
 
 // ---- Steine von Gerät zu Gerät ----
+let sendung = null; // Promise auf den Link. Vorher gepackt, weil das Teilen-Menü direkt nach dem Tipp aufgehen muss.
+const packeVor = () => { sendung = alsLink(packe(bestand, profil.name), ADRESSE); };
+const iphoneApp = () => { const u = umgebung(); return u.system === 'iphone' && u.app; };
 function austauschBlatt() {
-  const steine = echteSteine().length, felder = bestand.felder.length, leer = !steine && !felder && !bestand.geraeumt.length;
-  const datei = el('input', { type: 'file', accept: '.txt,.json,text/plain,application/json', hidden: true, 'aria-label': 'Datei mit Steinen', onchange: async () => { const f = datei.files[0]; if (f) empfange(await f.text()); } });
+  const steine = echteSteine().length, felder = bestand.felder.length, leer = !steine && !felder && !bestand.geraeumt.length, u = umgebung();
+  packeVor();
+  const datei = el('input', { type: 'file', accept: '.txt,.json,text/plain,application/json', hidden: true, 'aria-label': 'Datei mit Steinen', onchange: async () => { const f = datei.files[0]; if (f) nimmAn(await f.text()); } });
   zeige('Steine teilen', [
-    el('p', 'Schick deine Steine, alle anderen Hindernisse, eigene Kategorien, Flächen und Landwirte als Datei an ein anderes Handy, zum Beispiel über WhatsApp oder Mail. Dort werden sie mit den vorhandenen zusammengeführt, nichts wird doppelt.'),
-    !leer && el('p.matt', `Bereit zum Senden: ${anzahl(steine)} und ${felder} ${felder === 1 ? 'Fläche' : 'Flächen'}. Fahrten und Profil bleiben hier, nur dein Vorname geht mit.${landwirte().length ? ' Die Datei enthält die Flächen aller Landwirte mit Namen, aber nicht deine Notizen zu ihnen.' : ''}`),
-    el('h3', 'Auf dem anderen Handy'),
-    el('ol', el('li', 'Datei speichern, in WhatsApp über „Teilen“ und dann „In Dateien sichern“ (iPhone) oder in die Downloads (Android).'), el('li', 'Hier auf „Datei einlesen“ tippen und sie auswählen.')),
-    el('p.matt', 'Beide Handys sollten die neueste Version haben. Ältere zeigen jedes Hindernis als Stein.'),
-    el('p.matt', 'Auf Android geht es auch direkt: die Datei über „Teilen“ an Ackerlotse schicken, wenn die App installiert ist.'), datei,
-  ], [...(leer ? [] : [['Steine senden', sende, 'haupt']]), ['Datei einlesen', () => datei.click(), leer ? 'haupt' : '']]);
+    el('p', 'Schick deine Steine, alle anderen Hindernisse, eigene Kategorien, Flächen und Landwirte an ein anderes Handy, zum Beispiel über WhatsApp. Dort tippt man auf den Link, und alles wird zusammengeführt. Nichts wird doppelt.'),
+    !leer && el('p.matt', `Bereit zum Senden: ${anzahl(steine)} und ${felder} ${felder === 1 ? 'Fläche' : 'Flächen'}. Fahrten und Profil bleiben hier, nur dein Vorname geht mit.${landwirte().length ? ' Die Flächen aller Landwirte gehen mit Namen mit, aber nicht deine Notizen zu ihnen.' : ''} Wer die Nachricht hat, kann alles darin sehen.`),
+    el('h3', 'Du hast Steine bekommen?'),
+    el('p.matt', u.system === 'iphone' ? 'Tippe in WhatsApp auf den Link und dann auf „Kopieren“. Oder halte die Nachricht gedrückt und kopiere sie. Dann hier auf „Einfügen“ tippen.' : 'Tippe in WhatsApp einfach auf den Link. Eine Datei kannst du dort über „Teilen“ an Ackerlotse schicken, wenn die App installiert ist, oder hier einlesen.'),
+    el('div.taten', knopf('Einfügen', fuegeEin), knopf('Datei einlesen', () => datei.click()), !leer && knopf('Als Datei senden', () => sende(true))),
+    el('p.matt', 'Beide Handys brauchen die neueste Version.'), datei,
+  ], leer ? [] : [['Steine senden', () => sende(), 'haupt']]);
 }
-async function sende() { const r = await teileDatei(packe(bestand, profil.name), `ackerlotse-steine-${zeitName()}.txt`, 'Ackerlotse-Steine'); if (r === 'geladen') melde('Die Datei liegt jetzt in deinen Downloads.', 4500); }
+async function sende(alsDatei = false) {
+  const link = alsDatei ? null : await sendung;
+  const r = link ? await teileText(`Steine und Flächen${profil.name ? ` von ${profil.name}` : ''} für Ackerlotse. Zum Übernehmen antippen:\n${link}`, `ackerlotse-steine-${zeitName()}.txt`, 'Ackerlotse-Steine') : await teileDatei(packe(bestand, profil.name), `ackerlotse-steine-${zeitName()}.txt`, 'Ackerlotse-Steine');
+  if (r === 'geladen') melde('Die Datei liegt jetzt in deinen Downloads.', 4500); if (r === 'kopiert') melde('Kopiert. Füg es jetzt in deine Nachricht ein.', 4500);
+}
+/** Liest die kopierte Nachricht. Das iPhone fragt dabei selbst noch einmal mit „Einsetzen“. */
+async function fuegeEin() {
+  let text = null; try { text = await navigator.clipboard.readText(); } catch { /* nicht erlaubt oder abgelehnt */ }
+  if (text?.trim()) return nimmAn(text);
+  const feld = el('textarea', { rows: '4', 'aria-label': 'Kopierte Nachricht', placeholder: 'Hier gedrückt halten und einsetzen' });
+  feld.addEventListener('input', () => { if (/^\s*\{|#s=/.test(feld.value)) nimmAn(feld.value); });
+  zeige('Nachricht einfügen', [el('p', 'Kopiere in WhatsApp die Nachricht mit dem Link und füg sie hier ein.'), feld], [['Übernehmen', () => nimmAn(feld.value), 'haupt']]);
+}
+let wartet = null; // kam während einer Fahrt oder beim Einzeichnen an
+const beschaeftigt = () => fahrt || zeichnung || modus;
+/** Eingang für alles Geteilte: Link, Nachricht oder Datei */
+async function nimmAn(roh, ausLink = false) {
+  if (beschaeftigt()) { wartet = [roh, ausLink]; melde('Steine sind angekommen. Du siehst sie, sobald du hier fertig bist.', 5000); return; }
+  try {
+    const text = await auspacken(roh), u = umgebung();
+    if (ausLink && u.system === 'iphone' && !u.app) umweg(roh, text); else empfange(text);
+  } catch (e) { melde(e.message, 6000); }
+}
+setInterval(() => { if (wartet && !beschaeftigt() && !blatt.firstChild) { const w = wartet; wartet = null; nimmAn(...w); } }, 1000);
+/** iPhone: Ein Link öffnet immer den Browser, und der hat andere Daten als die App auf dem Home-Bildschirm. Also über die Zwischenablage. */
+function umweg(roh, text) {
+  let paket; try { paket = lies(text); } catch (e) { melde(e.message, 6000); return; }
+  const kopiere = async () => {
+    try { await navigator.clipboard.writeText(roh); } catch { melde('Kopieren ging nicht. Halte die Nachricht in WhatsApp gedrückt und kopiere sie dort.', 7000); return; }
+    ton.gut(); zeige('Kopiert', [el('p', 'Öffne jetzt Ackerlotse auf deinem Home-Bildschirm und tippe dort auf „Steine einfügen“.')], [['Fertig', schliesse, 'haupt']]);
+  };
+  zeige(paket.von ? `Steine von ${paket.von}` : 'Steine empfangen', [
+    el('p', `Drin sind ${anzahl(paket.steine.length)} und ${paket.felder.length} ${paket.felder.length === 1 ? 'Fläche' : 'Flächen'}.`),
+    el('p', 'Das iPhone öffnet Links im Browser statt in der App. Mit „Kopieren“ nimmst du die Steine mit hinüber.'),
+    el('p.matt', 'Du nutzt Ackerlotse nur hier im Browser? Dann übernimm sie gleich hier.'),
+  ], [['Kopieren', kopiere, 'haupt'], ['Hier übernehmen', () => empfange(text)]]);
+}
 /** Zeigt erst, was sich ändern würde. Gespeichert wird nach dem Tipp. */
 function empfange(text) {
   let paket; try { paket = lies(text); } catch (e) { melde(e.message, 6000); return; }
   const punkte = beschreibe(mische(bestand, paket).zahlen), titel = paket.von ? `Steine von ${paket.von}` : 'Steine empfangen';
   const los = async () => {
     try { await uebernimm(mische(bestand, paket)); } catch { melde('Speichern hat nicht geklappt. Es wurde nichts geändert.', 6000); return; }
-    behalte(); ton.gut(); schliesse(); ansicht(); if (bestand.felder.length) karte.zeige(alles());
-    if (punkte.length) zeige('Zusammengeführt', [el('p', `Hier sind jetzt ${anzahl(echteSteine().length)} und ${bestand.felder.length} ${bestand.felder.length === 1 ? 'Fläche' : 'Flächen'}.`), el('p.matt', 'Damit das andere Handy auch deine Hindernisse bekommt, schick deinen Stand zurück.')], [['Fertig', schliesse, 'haupt'], ['Zurückschicken', sende]]);
+    behalte(); ton.gut(); schliesse(); ansicht(); if (bestand.felder.length) karte.zeige(alles()); packeVor();
+    if (punkte.length) zeige('Zusammengeführt', [el('p', `Hier sind jetzt ${anzahl(echteSteine().length)} und ${bestand.felder.length} ${bestand.felder.length === 1 ? 'Fläche' : 'Flächen'}.`), el('p.matt', 'Damit das andere Handy auch deine Hindernisse bekommt, schick deinen Stand zurück.')], [['Fertig', schliesse, 'haupt'], ['Zurückschicken', () => sende()]]);
   };
   if (punkte.length) { zeige(titel, [el('ul', punkte.map((p) => el('li', p))), el('p.matt', 'Deine eigenen Hindernisse und Flächen bleiben erhalten. Nur was als geräumt gemeldet ist, verschwindet.')], [['Zusammenführen', los, 'haupt'], ['Abbrechen', schliesse]]); return; }
   zeige(titel, el('p', 'Hier ist schon alles drin, es gibt nichts Neues.'), [['Fertig', los, 'haupt']]);
 }
-/** Android: Datei kam über das Teilen-Menü, sw.js hat sie abgelegt. */
+/** Android: Datei oder Nachricht kam über das Teilen-Menü, sw.js hat sie abgelegt. */
 async function holeEingang() {
   if (!('caches' in window) || !await caches.has('ackerlotse-eingang')) return;
   const r = await (await caches.open('ackerlotse-eingang')).match('eingang'), text = await r?.text(); await caches.delete('ackerlotse-eingang');
-  if (text != null) empfange(text);
+  if (text != null) nimmAn(text);
 }
 
 // ---- Wünsche und Rückmeldungen ----
@@ -638,9 +678,15 @@ hellesHandy.addEventListener('change', faerbe);
 // ---- Zurück-Taste: schließt erst Offenes und beendet nie aus Versehen eine Fahrt ----
 // Dafür liegt immer ein eigener Eintrag „lotse“ obenauf. Auf der leeren Startseite ist er nach „Zurück“ verbraucht,
 // deshalb legt ihn jedes Blatt und die Karte wieder an. Sonst ginge die App zu und das Blatt stünde beim nächsten Öffnen noch da.
+// Ein Link mit Steinen (#s=…) gehört nicht in den Verlauf: merken, Adresse säubern, nach dem Laden annehmen.
+const LINK = /^#s=/, startLink = LINK.test(location.hash) ? location.href : null; let raeumt = false;
+if (startLink) history.replaceState(null, '', location.pathname);
+addEventListener('hashchange', () => { if (!LINK.test(location.hash)) return; const roh = location.href; raeumt = true; addEventListener('popstate', () => nimmAn(roh, true), { once: true }); history.back(); });
 function sichereZurueck() { if (history.state !== 'lotse') history.pushState('lotse', ''); }
 sichereZurueck();
 addEventListener('popstate', (e) => {
+  if (LINK.test(location.hash)) return; // Link in der offenen App, macht hashchange
+  if (raeumt) { raeumt = false; return; }
   if (e.state === 'lotse') return; // vorwärts gewischt
   if (blatt.firstChild) schliesse(); else if (fahrt?.schliesseWahl()) { /* nur die Auswahl zu */ } else if (fahrt) melde('Die Fahrt läuft noch. Zum Aufhören „Fahrt beenden“ antippen.'); else if (zeichnung || modus) haus(); else if (ort === 'karte') start(); else { history.back(); return; }
   sichereZurueck();
@@ -666,4 +712,4 @@ if (gesehen && gesehen < VERSION && seit(gesehen).length) neuesBlatt(seit(gesehe
 else if (!gesehen && daten.status === 'fulfilled' && !bestand.felder.length && !bestand.steine.length) willkommen();
 speicher.setze('version', VERSION);
 wacheUpdates({ frei: () => !fahrt && !zeichnung && !modus && !blatt.firstChild, melde, geladen: () => teileMit('Neue Version von Ackerlotse', 'Sie ist geladen und startet beim nächsten Öffnen.', 'version') }).then((u) => { updates = u; }).catch(() => {});
-if (daten.status === 'fulfilled') holeEingang().catch(() => {});
+if (daten.status === 'fulfilled') { holeEingang().catch(() => {}); if (startLink) nimmAn(startLink, true); }

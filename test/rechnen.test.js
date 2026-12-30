@@ -12,7 +12,7 @@ import { blickrichtung, Koppler, Schrittzaehler } from '../js/schritte.js';
 import { baueBericht, Protokoll } from '../js/protokoll.js';
 import { art, auswahl, baueKategorie, warnName, zaehle } from '../js/arten.js';
 import { bestand } from '../js/db.js';
-import { lies, mische, packe } from '../js/austausch.js';
+import { alsLink, auspacken, lies, mische, packe } from '../js/austausch.js';
 import { pruefeSicherung } from '../js/db.js';
 import { jahr, licht, sauberesProfil, sonne, vorTagen } from '../js/hof.js';
 
@@ -311,4 +311,10 @@ test('Rechte: Gerät richtig erkannt, jede Anleitung vollständig', () => {
   assert.deepEqual(umgebung(ios, 5, true), { system: 'iphone', app: true, browser: 'safari' }); assert.deepEqual(umgebung(droid, 5, false), { system: 'android', app: false, browser: 'chrome' });
   assert.equal(umgebung('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', 5, true).system, 'iphone', 'iPad'); assert.equal(umgebung(droid.replace('Chrome/', 'SamsungBrowser/28.0 Chrome/'), 5, true).browser, 'anderer');
   for (const r of ['standort', 'mitteilungen', 'bewegung']) for (const system of ['iphone', 'android', 'rechner']) for (const browser of ['safari', 'chrome', 'anderer']) for (const app of [true, false]) { const a = anleitung(r, { system, browser, app }, 'hof.example'); assert.ok(a.schritte.length >= 3 && !/undefined/.test(a.schritte.join()), `${r} ${system}`); }
+});
+test('Austausch als Link: kommt aus der ganzen Nachricht heil an, zu groß wird Datei, Abgeschnittenes fällt auf', async () => {
+  const t = packe({ ...leer(), felder: [{ id: 'f', name: 'Größe & Söhne', teile: [quadrat(0, 0, 80)], am: 1 }], steine: [st('a', 1.25, 10)] }, 'Jörg'), link = await alsLink(t, 'https://hof.example/');
+  assert.match(link, /^https:\/\/hof\.example\/#s=[\w-]+$/); assert.equal(await auspacken(`Steine von Jörg:\n${link}\nGruß`), t); assert.equal(await auspacken(t), t);
+  await assert.rejects(auspacken(link.slice(0, -20)), /nicht vollständig/); await assert.rejects(auspacken('Hallo'), /keine Steine/);
+  const viele = (n) => packe({ ...leer(), steine: Array.from({ length: n }, (_, i) => st(crypto.randomUUID(), zufall() * 3000, 1.7e12 + i * 7919)) }); assert.ok(await alsLink(viele(100), 'x')); assert.equal(await alsLink(viele(900), 'x'), null);
 });

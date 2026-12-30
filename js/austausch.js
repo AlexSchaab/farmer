@@ -20,6 +20,27 @@ export function packe({ felder, steine, geraeumt, kategorien = [], landwirte = [
   });
 }
 
+// ---- Link statt Datei: Der Inhalt steckt gepackt hinter dem #. Diesen Teil schickt der Browser nie an einen Server. ----
+const LINK_MAX = 8000, TEXT_MAX = 5_000_000; // Zeichen. Bei sehr langen Links ist nicht sicher, dass Messenger sie ganz antippbar machen.
+const durch = async (daten, strom, max = Infinity) => {
+  const teile = []; let n = 0; const r = new Blob([daten]).stream().pipeThrough(strom).getReader();
+  for (;;) { const { done, value } = await r.read(); if (done) break; if ((n += value.length) > max) { r.cancel().catch(() => {}); throw new Error('zu groß'); } teile.push(value); }
+  return new Uint8Array(await new Blob(teile).arrayBuffer());
+};
+/** Macht aus packe() einen Link. null, wenn er zu lang würde oder das Gerät nicht packen kann, dann bleibt die Datei. */
+export async function alsLink(text, adresse) {
+  try {
+    const b = await durch(text, new CompressionStream('deflate')); let roh = ''; for (const x of b) roh += String.fromCharCode(x);
+    const link = `${adresse}#s=${btoa(roh).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`; return link.length > LINK_MAX ? null : link;
+  } catch { return null; }
+}
+/** Nimmt alles, was ankommt: Link, ganze Nachricht mit Link oder Inhalt einer Datei. Gibt den Inhalt für lies() zurück. */
+export async function auspacken(text) {
+  if (/^\s*\{/.test(text)) return text;
+  const s = text.match(/#s=([\w-]+)/)?.[1]; if (!s) throw new Error('Darin sind keine Steine von Ackerlotse.');
+  try { return new TextDecoder().decode(await durch(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)), new DecompressionStream('deflate'), TEXT_MAX)); } catch { throw new Error('Der Link ist nicht vollständig angekommen. Lass dir die Steine als Datei schicken.'); }
+}
+
 const zahl = Number.isFinite, punkt = (p) => Array.isArray(p) && p.length === 2 && p.every(zahl);
 /** Liest eine fremde Datei und übernimmt nur bekannte, geprüfte Angaben. Eine Sicherung geht auch. Wirft mit verständlichem Text. */
 export function lies(text, jetzt = Date.now()) {
