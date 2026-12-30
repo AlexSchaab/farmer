@@ -8,13 +8,14 @@ import { Gebiet, Karte } from './karte.js';
 import { jahr, sauberesProfil } from './hof.js';
 import { audio, el, knopf, melde, speicher, stelle, ton, werte } from './kern.js';
 import { erlaube, stand, teileMit } from './mitteilung.js';
+import { NEUES, seit } from './neues.js';
 import { gps } from './ortung.js';
 import { baueBericht, Protokoll, teileBericht } from './protokoll.js';
 import { lenkOrtung, schrittOrtung, sensorenErlaubt } from './schritte.js';
 import { fellWahl, flaechenKarte, jahresBand, kopf, startseite } from './start.js';
 import { teilen } from './teilen.js';
 import { wacheUpdates } from './update.js';
-import { NEU, VERSION } from './version.js';
+import { VERSION } from './version.js';
 
 const app = document.getElementById('app'), blatt = document.getElementById('blatt');
 const ZEICHEN = {
@@ -61,7 +62,7 @@ function ackerlotse() {
 }
 function start() {
   fahrt = null; zeichnung = null; modus = null; ort = 'start'; hausStopp(); karte.male = null; document.body.classList.add('daheim');
-  const oben = app.querySelector('.start')?.scrollTop ?? 0, k = hofKopf(), seite = startseite(k, [ackerlotse()]);
+  const oben = app.querySelector('.start')?.scrollTop ?? 0, k = hofKopf(), seite = startseite(k, [ackerlotse()], knopf(`Version ${VERSION} · Was ist neu?`, () => neuesBlatt(), 'versionszeile'));
   app.replaceChildren(seite); seite.scrollTop = oben; himmel(k.himmel);
 }
 const himmel = (farbe) => { document.querySelector('meta[name=theme-color]').content = farbe; };
@@ -336,6 +337,11 @@ async function holeEingang() {
   if (text != null) empfange(text);
 }
 
+// ---- Was ist neu ----
+function neuesBlatt(eintraege = NEUES, titel = 'Was ist neu?') {
+  zeige(titel, eintraege.map((n) => el('section.neues', el('h3', `Version ${n.version}`, el('span', datum(`${n.am}T12:00`))), el('ul', n.punkte.map((p) => el('li', p))))), [['Fertig', schliesse, 'haupt']]);
+}
+
 // ---- Einstellungen ----
 function schalter(text, k, danach) { const b = knopf('', () => { stelle(k, !werte[k]); b.setAttribute('aria-checked', werte[k]); danach?.(); }, 'schalter', { role: 'switch', 'aria-checked': werte[k], 'aria-label': text }); return el('div.zeile', text, b); }
 function zahl(text, k, min, max, schritt, einheit) {
@@ -352,7 +358,7 @@ function einstellungen() {
     schalter('Töne', 'ton'), schalter('Ansage mit Stimme', 'sprache', () => { if (!werte.sprache) window.speechSynthesis?.cancel(); }),
     el('h3', 'Mitteilungen'), mitteilungZeile(),
     el('h3', 'Darstellung'), thema,
-    el('h3', 'App'), installHilfe(), such, el('p.matt', `Version ${VERSION}. Neue Versionen lädt die App von selbst und startet nie während einer Fahrt neu.`),
+    el('h3', 'App'), installHilfe(), knopf('Was ist neu?', () => neuesBlatt()), such, el('p.matt', `Version ${VERSION}. Neue Versionen lädt die App von selbst und startet nie während einer Fahrt neu.`),
     el('h3', 'Steine teilen'), el('p.matt', 'Bring zwei Handys auf denselben Stand, auch iPhone und Android.'), knopf('Steine und Flächen teilen', austauschBlatt),
     el('h3', 'App teilen'), teilen(),
     el('h3', 'Fehlerberichte'), bestand.berichte.length ? el('div.liste', berichte().map(berichtZeile)) : el('p.matt', 'Noch keine. Tippe beim Fahren oder im Küchentest auf „Hat nicht geklappt“, dann hält die App die Messdaten zum Teilen fest.'),
@@ -410,7 +416,7 @@ else if (!gebiet) melde('Die Karte konnte nicht geladen werden. Bitte mit Intern
 navigator.permissions?.query({ name: 'geolocation' }).then((p) => { const pruefe = () => { standortFrei = p.state === 'granted'; }; pruefe(); p.onchange = pruefe; if (standortFrei && ort === 'karte' && !fahrt) hausOrtung(); }).catch(() => {});
 
 const gesehen = speicher.lies('version', 0);
-if (gesehen && gesehen < VERSION) melde(`Neu: ${NEU}`, 7000);
+if (gesehen && gesehen < VERSION && seit(gesehen).length) neuesBlatt(seit(gesehen), 'Neu für dich');
 speicher.setze('version', VERSION);
 wacheUpdates({ frei: () => !fahrt && !zeichnung && !modus && !blatt.firstChild, melde, geladen: () => teileMit('Neue Version von Ackerlotse', 'Sie ist geladen und startet beim nächsten Öffnen.', 'version') }).then((u) => { updates = u; }).catch(() => {});
 if (daten.status === 'fulfilled') holeEingang().catch(() => {});

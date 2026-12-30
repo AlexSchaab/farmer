@@ -16,7 +16,7 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 
 ## Neue Version veröffentlichen
 
-1. Ändern, dann in `js/version.js` bei `NEU` einen Satz zur Neuerung schreiben.
+1. Ändern, dann in `js/neues.js` oben einen Eintrag für die neue Version schreiben. Die App zeigt ihn nach dem Update und unter „Was ist neu?“.
 2. `node stempel.mjs` ausführen. Das zählt die Version hoch und schreibt die Prüfsummen in `sw.js`.
 3. Auf `main` bringen. GitHub Pages liefert aus (Settings > Pages > „Deploy from a branch“, `main`, `/ (root)`).
 

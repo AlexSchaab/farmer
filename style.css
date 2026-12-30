@@ -133,6 +133,8 @@ h1{margin:0 0 8px;font-size:clamp(34px,10vw,46px);font-weight:820;font-stretch:1
 
 .hilfe{position:absolute;left:calc(12px + var(--links));bottom:calc(min(44vw,186px) + 44px + var(--unten));display:grid;gap:8px}.hilfe.lenkt{bottom:calc(min(44vw,186px) + 180px + var(--unten))}
 .hilfsknopf{min-height:50px;padding:6px 13px;border-radius:16px;font-size:14px;font-weight:650;line-height:1.2;background:var(--glas);border:1px solid var(--kante);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.neues{display:grid;gap:6px}.neues h3{display:flex;justify-content:space-between;gap:12px;font-size:18px;color:var(--text)}.neues h3 span{font-size:14px;font-weight:500;color:var(--matt)}.neues ul{margin:0;padding-left:1.2em;display:grid;gap:5px}
+.versionszeile{justify-self:center;min-height:44px;padding:0 18px;font-size:14px;font-weight:600;color:var(--matt)}
 textarea{width:100%;border-radius:16px;border:2px solid var(--kante);background:var(--glas2);padding:12px 16px;font:inherit;color:inherit;resize:none;-webkit-user-select:text;user-select:text}textarea:focus{outline:0;border-color:var(--akzent)}
 
 /* Quer, wie in der Halterung im Schlepper: Knöpfe rechts am Rand, die Fahrbahn links bleibt frei. */

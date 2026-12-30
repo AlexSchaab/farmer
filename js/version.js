@@ -1,3 +1,2 @@
-// VERSION schreibt stempel.mjs. NEU von Hand anpassen: ein Satz, den die App nach dem Update zeigt.
-export const VERSION = 5;
-export const NEU = 'Du kannst Steine und Flächen jetzt an ein anderes Handy schicken, auch von iPhone zu Android. Tippe auf „Steine teilen“.';
+// VERSION schreibt stempel.mjs. Was neu ist, steht in neues.js.
+export const VERSION = 6;

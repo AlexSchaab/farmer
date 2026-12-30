@@ -16,8 +16,8 @@ export function kopf(profil, { beiProfil, beiEinstellungen, zeichen }) {
   kopf2.himmel = oben; return kopf2;
 }
 
-/** modul: { name, satz, vorschau(canvas), quelle, zahlen: [[Wert, Text]], oeffne, haupt: [Text, Aktion], taten: [[Text, Aktion]], mehr: [Elemente] } */
-export function startseite(kopfteil, module) {
+/** modul: { name, satz, vorschau(canvas), quelle, zahlen: [[Wert, Text]], oeffne, haupt: [Text, Aktion], taten: [[Text, Aktion]], mehr: [Elemente] }, fuss: Element ganz unten */
+export function startseite(kopfteil, module, fuss) {
   return el('div.start', kopfteil, el('div.module', module.map((m) => {
     const bild = el('canvas', { 'aria-hidden': 'true' });
     new ResizeObserver(() => { if (bild.clientWidth) m.vorschau(bild); }).observe(bild);
@@ -28,7 +28,7 @@ export function startseite(kopfteil, module) {
         m.zahlen.length > 0 && el('div.kacheln', m.zahlen.map(([z, t]) => el('span', el('b', z), t))),
         el('div.taten', m.taten.map(([t, a]) => knopf(t, a)))),
       m.mehr);
-  })));
+  }), fuss));
 }
 
 const rund = (n) => Math.round(n * 10) / 10;
