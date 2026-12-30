@@ -131,13 +131,17 @@ h1{margin:0 0 8px;font-size:clamp(34px,10vw,46px);font-weight:820;font-stretch:1
 @media (orientation:landscape) and (max-height:620px){h1{font-size:30px}.gruss p{font-size:14px}.schild{bottom:16px}.pferd{height:78%}}
 @media (max-height:620px){.sonne{display:none}}
 
+.hilfe{position:absolute;left:calc(12px + var(--links));bottom:calc(min(44vw,186px) + 44px + var(--unten));display:grid;gap:8px}.hilfe.lenkt{bottom:calc(min(44vw,186px) + 180px + var(--unten))}
+.hilfsknopf{min-height:50px;padding:6px 13px;border-radius:16px;font-size:14px;font-weight:650;line-height:1.2;background:var(--glas);border:1px solid var(--kante);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+textarea{width:100%;border-radius:16px;border:2px solid var(--kante);background:var(--glas2);padding:12px 16px;font:inherit;color:inherit;resize:none;-webkit-user-select:text;user-select:text}textarea:focus{outline:0;border-color:var(--akzent)}
+
 /* Quer, wie in der Halterung im Schlepper: Knöpfe rechts am Rand, die Fahrbahn links bleibt frei. */
 @media (orientation:landscape) and (max-height:620px){
   .fahrt .anzeige,.fahrt .alarm{max-width:min(56vw,560px)}
   .werkzeug{left:auto;width:min(34vw,270px);margin:0;grid-template-columns:1fr 1fr;align-items:stretch}
   .stein{grid-column:1/-1;grid-row:1;justify-self:center;width:min(50vh,190px)}
   .lupe{top:calc(12px + var(--oben));grid-auto-flow:column}
-  .steuer,.rueck{bottom:calc(18px + var(--unten))}.rueck{left:40%}
+  .steuer,.rueck,.hilfe{bottom:calc(18px + var(--unten))}.hilfe{grid-auto-flow:column}.hilfe.lenkt{bottom:calc(18px + var(--unten));left:calc(150px + var(--links))}.rueck{left:40%}
   .frage{bottom:calc(16px + var(--unten));right:auto;width:56vw}
   .fuss{margin:0;max-width:400px}.kasten{margin:0;max-width:460px;margin-left:12px}
   .leiste{grid-auto-flow:column}body:has(.fahrt) #hinweis{left:32%;top:calc(170px + var(--oben))}

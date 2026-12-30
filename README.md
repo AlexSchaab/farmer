@@ -8,7 +8,9 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 
 `npm start`, dann `http://localhost:8000` öffnen. Tests: `npm test`. Standort und Sensoren gibt es am Handy nur über HTTPS, also über GitHub Pages.
 
-**Küchentest:** Fläche eintragen, „Küchentest“ antippen. Drinnen springt GPS um 10 bis 30 Meter, deshalb zählt die App Schritte und liest den Kompass. Ein Schritt zählt auf dem Feld als 2, 3,5 oder 6 Meter. Ohne Sensoren, etwa am Rechner, lenkt man mit dem Finger oder den Pfeiltasten.
+**Küchentest:** Fläche eintragen, „Küchentest“ antippen. Drinnen springt GPS um 10 bis 30 Meter, deshalb zählt die App Schritte und misst die Drehung mit dem Kreisel. Der Kompass stellt nur den Anfang ein und gleicht langsam ab, weil Metall ihn drinnen verbiegt. „Ich stehe am Stein“ stellt den Ort wieder richtig, wenn sich über viele Schritte Fehler summieren. Ein Schritt zählt auf dem Feld als 2, 3,5 oder 6 Meter. Ohne Sensoren, etwa am Rechner, lenkt man mit dem Finger oder den Pfeiltasten.
+
+**Fehlerbericht:** „Hat nicht geklappt“ hält die Messwerte fest (`js/protokoll.js`), teilen geht sofort oder später unter Einstellungen. `node werkstatt/bericht.mjs datei.txt` fasst die Datei zusammen und spielt einen Küchentest mit dem aktuellen Rechenweg nach. Berichte einer echten Fahrt enthalten Standorte und gehören nicht in dieses öffentliche Repository, auch nicht in Issues.
 
 ## Neue Version veröffentlichen
 

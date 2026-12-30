@@ -47,14 +47,15 @@ export class Filter {
   }
 }
 
-/** Echtes GPS. melde(art): 'verboten' | 'weg' | 'da' */
-export function gps(melde) {
+/** Echtes GPS. melde(art): 'verboten' | 'weg' | 'da'. protokoll: schreibt jede rohe Messung mit */
+export function gps(melde, protokoll) {
   const f = new Filter(); let id = null, letzte = 0, wache;
   const starte = () => {
     if (id != null) navigator.geolocation.clearWatch(id);
     id = navigator.geolocation.watchPosition((g) => {
       const c = g.coords, [x, y] = hin(c.longitude, c.latitude);
       letzte = Date.now(); melde('da');
+      protokoll?.nimm('gps', performance.now(), x * 10, y * 10, c.accuracy * 10, c.speed == null ? -1 : c.speed * 100, c.heading == null || Number.isNaN(c.heading) ? -1 : c.heading * 10, Date.now() - g.timestamp);
       if (c.accuracy > 60) { f.grob = c.accuracy; return; }
       f.grob = null;
       // Manche Geräte liefern Zeitstempel mit eigener Uhr. Dann zählt die Ankunft.

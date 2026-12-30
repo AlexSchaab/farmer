@@ -6,7 +6,8 @@ import { drin, entpacke, flaeche, her, hin, innenpunkt, vereinfacheRing, weite, 
 import { Filter } from '../js/ortung.js';
 import { Warner } from '../js/warner.js';
 import { Erkennung } from '../js/erkennung.js';
-import { Schrittzaehler } from '../js/schritte.js';
+import { blickrichtung, Koppler, Schrittzaehler } from '../js/schritte.js';
+import { baueBericht, Protokoll } from '../js/protokoll.js';
 import { pruefeSicherung } from '../js/db.js';
 import { jahr, licht, sauberesProfil, sonne, vorTagen } from '../js/hof.js';
 
@@ -106,3 +107,28 @@ test('Startseite: Jahr, Tage und Profil', () => {
   assert.deepEqual(sauberesProfil({ name: ' Anna ', hof: 5, pferd: 'x'.repeat(99), boese: 1 }), { name: 'Anna', hof: '', pferd: 'x'.repeat(24), fell: '' });
 });
 test('Stempel passt zum Stand der Dateien', () => { execFileSync(process.execPath, ['stempel.mjs', '--pruefen'], { cwd: new URL('..', import.meta.url) }); });
+
+test('Blickrichtung: Neigen ändert die Richtung nicht', () => {
+  const g = Math.PI / 180, nah = (a, b) => assert.ok(Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) < .02, `${a / g} statt ${b / g}`);
+  for (const kurs of [0, 90, 200]) for (const beta of [0, 30, 60, 85]) nah(blickrichtung(360 - kurs, beta, 0), kurs * g);
+  nah(blickrichtung(0, 0, 0, 90), 90 * g); // quer gehalten zeigt die rechte Kante nach vorn
+});
+test('Küchentest: Der Stein bleibt nach zehnmal hin und her an seinem Platz, auch wenn Metall den Kompass verbiegt', () => {
+  const g = Math.PI / 180, k = new Koppler([0, 0], 3.5); let t = 0, kurs = 0, drift = 0;
+  const lauf = (sek, geht, drehe = 0) => { for (let i = 0; i < sek * 50; i++) {
+    t += 20; kurs += drehe * .02; drift += 2 * g / 60 * .02; // Kreisel läuft 2 Grad je Minute weg
+    const pendel = geht ? 6 * g * Math.sin(t / 1200 * 2 * Math.PI) : 0;
+    k.richte(kurs + drift + pendel + 1, kurs + 30 * g * Math.sin(kurs + 1.2) + rausch(3 * g), t); // Kompass bis 30 Grad falsch, je nach Richtung
+    k.bewege(9.81 + (geht ? 2.5 * Math.sin(t / 600 * 2 * Math.PI) : 0) + rausch(.2), t);
+  } };
+  lauf(1, false);
+  for (let r = 0; r < 10; r++) { lauf(3.6, true); lauf(1.2, true, Math.PI / 1.2); lauf(3.6, true); lauf(1.2, true, Math.PI / 1.2); }
+  assert.ok(Math.hypot(k.x, k.y) < 8, `${k.x.toFixed(1)} / ${k.y.toFixed(1)}`);
+  k.anker([1, 2]); assert.deepEqual([k.x, k.y, k.seitAnker], [1, 2, 0]);
+});
+test('Bericht: Küchentest ohne echten Standort, Fahrt nur mit nahen Steinen', () => {
+  const p = new Protokoll({ art: 'schritte', minuten: 6, mitte: [5000, -3000], schritt: 3.5 }); p.nimm('ort', p.t0, 50_035, -30_000, 0, 0); p.nimm('gps', p.t0, 71_234, 61_234, 90, -1, -1, 5); p.sag('stein', { id: 's', x: 5003.5, y: -3000 });
+  const b = baueBericht(p, [{ id: 's', x: 5003.5, y: -3000, test: true }, { id: 'echt', x: 5000, y: -3000 }]);
+  assert.deepEqual(b.steine.map((s) => [s.id, s.x, s.y]), [['s', 3.5, 0]]); assert.equal(b.kanaele.ort, '0,35,0,0,0'); assert.ok(!/5000|5003|3000|71234|61234/.test(JSON.stringify([b.steine, b.kanaele, b.ereignisse])));
+  const f = new Protokoll({ art: 'fahrt', minuten: 60 }); f.nimm('ort', f.t0, 0, 0, 0, 0); assert.deepEqual(baueBericht(f, [{ id: 'nah', x: 20, y: 0 }, { id: 'fern', x: 900, y: 0 }, { id: 'test', x: 1, y: 0, test: true }]).steine.map((s) => s.id), ['nah']);
+});
