@@ -44,5 +44,5 @@ export function flaechenKarte(f, steine, tipp) {
 export function jahresBand(j, jahrZahl) {
   if (!j.fahrten) return null;
   const min = Math.round(j.ms / 60_000), wert = (z, t) => el('span', el('b', z), t);
-  return el('section.jahr', el('h2', `Dein Jahr ${jahrZahl}`), el('div', wert(hektar(j.qm), 'gemäht, grob'), wert(min < 60 ? `${min} min` : `${(min / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Std.`, 'auf dem Schlepper'), wert(String(j.fahrten), j.fahrten === 1 ? 'Fahrt' : 'Fahrten')));
+  return el('section.jahr', el('h2', `Dein Jahr ${jahrZahl}`), el('div', wert(hektar(j.qm), 'bearbeitet, grob'), wert(min < 60 ? `${min} min` : `${(min / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Std.`, 'auf dem Schlepper'), wert(String(j.fahrten), j.fahrten === 1 ? 'Fahrt' : 'Fahrten')));
 }

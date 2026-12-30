@@ -14,6 +14,8 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 
 **Kategorien:** Die Vorauswahl steht in `js/arten.js`, eigene liegen in `kategorien`. Jeder Punkt trägt seine Kategorie in `kat`, ohne Angabe ist es ein Stein. Kennungen der Vorauswahl nie ändern, sie stehen in gespeicherten Punkten. Gelöschte eigene Kategorien bleiben mit `weg` erhalten, damit alte Punkte ihren Namen behalten.
 
+**Traktor und Geräte:** Der Traktor wird einmal vom Handy aus gemessen, jedes Gerät vom Anbaupunkt am Traktor. So bleibt beim Gerätewechsel nur ein Tipp. `masse()` rechnet daraus alles vom Handy aus. Liegt im Local Storage unter `ackerlotse.maschinen` und ist Teil der Sicherung, nicht des Teilens. Kennungen in `GERAETE` nie ändern. Übliche Maße dort sind Schätzwerte, `gemessen` merkt sich, ob nachgemessen wurde. Steine warnen nur in der Spur des Geräts, Kategorien mit `breit` auch in der des Traktors.
+
 **Fehlerbericht:** „Hat nicht geklappt“ hält die Messwerte fest (`js/protokoll.js`), teilen geht sofort oder später unter Einstellungen. `node werkstatt/bericht.mjs datei.txt` fasst die Datei zusammen und spielt einen Küchentest mit dem aktuellen Rechenweg nach. Berichte einer echten Fahrt enthalten Standorte und gehören nicht in dieses öffentliche Repository, auch nicht in Issues.
 
 **Wünsche und Feedback:** Die Startseite und die Einstellungen führen zu „Was wünschst du dir?“ (`js/wuensche.js`). Einträge liegen in `wuensche`, sind Teil der Sicherung und gehen als lesbarer Text über das Teilen-Menü raus, einzeln oder gesammelt. Einen festen Empfänger gibt es nicht, weil App und Repository öffentlich sind.
@@ -31,7 +33,8 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/start.js`: Startseite mit Modulen, `js/himmel.js`: Titelbild nach Tageszeit aus `bilder/`, gebaut von `werkstatt/bilder.py` (Originalfotos nie einchecken, sie zeigen das Kennzeichen), `js/hof.js`: Sonnenstand, Jahreszahlen, Profil
 - `js/app.js`: Oberfläche, `js/fahrt.js`: eine Fahrt von Losfahren bis Bilanz
 - `js/ortung.js`: GPS mit Kalman-Filter, rechnet zwischen zwei Messungen weiter
-- `js/warner.js`: Welche Steine liegen in der Spur des Mähwerks? Warnt ab der eingestellten Entfernung, mindestens 6 Sekunden vorher
+- `js/geraete.js`: Gerätearten, Maße und wo das Gerät arbeitet (auch gezogen in der Kurve), `js/geraetblatt.js`: Auswählen und Ausmessen, `js/skizze.js`: Zeichnung dazu
+- `js/warner.js`: Was liegt in der Spur des Geräts, was in der des Traktors? Warnt ab der eingestellten Entfernung, mindestens 6 Sekunden vorher
 - `js/erkennung.js`: erkennt eingetragene Flächen, Felder aus der Karte und selbst umfahrene Runden
 - `js/schritte.js`: Küchentest, `js/karte.js`: zeichnet die Karte, `js/geo.js`: Geometrie in Metern
 - `js/db.js`: IndexedDB mit `felder`, `steine`, `fahrten`, `geraeumt`, `kategorien`, `wuensche`, `berichte`, dazu Sicherung als Datei
