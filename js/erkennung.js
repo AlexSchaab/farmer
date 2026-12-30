@@ -2,7 +2,16 @@
 import { drin, flaeche, inFlaeche, vereinfacheRing, weite, weiter, zumRand } from './geo.js';
 
 const STRECKE = 25; // m im Feld, bevor die App fragt. Wer nur vorbeifährt, wird nicht gestört.
+const NEBEN = 50; // m: Hof, Einfahrt und Feldrand gelten beim Losfahren noch als da
+const NACHBAR = 10; // m: Wer auf einer anderen eigenen Fläche steht, ist schon früher falsch
 const NAHT = 12; // m: so nah am früheren Weg gilt die Runde als geschlossen
+
+/** Passt der Standort zur gewählten Fläche? null, wenn ja, sonst { weg: Meter bis zum Rand, auf: eingetragene Fläche unter p oder null }. Die Ungenauigkeit zählt zugunsten des Fahrers. */
+export function daneben(ziel, p, genau, felder) {
+  if (inFlaeche(ziel, p)) return null;
+  const weg = Math.min(...ziel.teile.map((t) => zumRand(t, p))), auf = felder.find((f) => f.id !== ziel.id && inFlaeche(f, p)) ?? null;
+  return weg - (genau ?? 0) > (auf ? NACHBAR : NEBEN) ? { weg, auf } : null;
+}
 
 export class Erkennung {
   /** felder(): eingetragene Flächen. vorschlag(p): Feld aus der Karte unter p oder null. */

@@ -7,7 +7,7 @@ import { Filter } from '../js/ortung.js';
 import { GERAETE, GRUPPEN, geraetOrt, inWorten, liesMeter, masse, Nachlauf, neuesGeraet, sauber, TRAKTOR } from '../js/geraete.js';
 import { skizze } from '../js/skizze.js';
 import { Warner } from '../js/warner.js';
-import { Erkennung } from '../js/erkennung.js';
+import { daneben, Erkennung } from '../js/erkennung.js';
 import { blickrichtung, Koppler, Schrittzaehler } from '../js/schritte.js';
 import { baueBericht, Protokoll } from '../js/protokoll.js';
 import { art, auswahl, baueKategorie, warnName, zaehle } from '../js/arten.js';
@@ -92,6 +92,12 @@ test('Erkennung: Feld aus der Karte erst nach 25 m, Vorbeifahren stört nicht, b
   const fahre = (von, nach) => { const aus = [], n = Math.ceil(weite(von, nach) / 2.5); for (let i = 0; i <= n; i++) { const a = e.punkt([von[0] + (nach[0] - von[0]) * i / n, von[1] + (nach[1] - von[1]) * i / n]); if (a) aus.push(a.art); } return aus; };
   assert.deepEqual(fahre([2, -20], [2, 120]), []); assert.deepEqual(fahre([50, 120], [50, 60]), ['vorschlag']); assert.deepEqual(fahre([50, 60], [50, 20]), []);
   felder.push({ id: 'f', teile: [quadrat(300, 0, 80)] }); assert.deepEqual(fahre([280, 40], [340, 40]), ['feld']);
+});
+test('Losfahren: Nachfrage nur, wenn der Standort klar nicht zur Fläche passt', () => {
+  const ziel = { id: 'z', teile: [quadrat(0, 0, 100), quadrat(500, 0, 100)] }, nachbar = { id: 'n', teile: [quadrat(100, 0, 100)] }, felder = [ziel, nachbar], d = (x, y, genau = 5) => daneben(ziel, [x, y], genau, felder);
+  assert.equal(d(50, 50), null, 'drauf'); assert.equal(d(550, 50), null, 'auf der zweiten Teilfläche'); assert.equal(d(-40, 50), null, 'Einfahrt');
+  assert.equal(d(-80, 50, 40), null, 'GPS zu ungenau'); assert.deepEqual(d(-80, 50), { weg: 80, auf: null });
+  assert.equal(d(112, 50), null, 'Grenze zum Nachbarn'); assert.deepEqual(d(140, 50), { weg: 40, auf: nachbar }); assert.equal(d(140, 50, undefined).weg, 40);
 });
 test('Erkennung: umfahrene Runde wird zur Fläche, hin und her auf dem Weg nicht', () => {
   const neu = () => new Erkennung({ felder: () => [], vorschlag: () => null, breite: 3 });
