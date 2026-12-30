@@ -10,5 +10,9 @@ export async function teileDatei(text, name, titel) {
 /** Reinen Text weitergeben, sonst in die Zwischenablage, sonst als Datei. Gibt 'geteilt', 'abgebrochen', 'kopiert' oder 'geladen' zurück. */
 export async function teileText(text, name, titel) {
   if (navigator.share) try { await navigator.share({ text }); return 'geteilt'; } catch (e) { if (e.name === 'AbortError') return 'abgebrochen'; }
+  return kopiereText(text, name, titel);
+}
+/** In die Zwischenablage, sonst als Datei */
+export async function kopiereText(text, name, titel) {
   try { await navigator.clipboard.writeText(text); return 'kopiert'; } catch { return teileDatei(text, name, titel); }
 }

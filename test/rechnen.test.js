@@ -31,7 +31,7 @@ import { VERSION } from '../js/version.js';
 import { anleitung, umgebung } from '../js/rechte.js';
 import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon } from '../js/landwirte.js';
 import { entfernung, nachGebrauch, sortiert, standort, brauchbar, traktorFuer, zuletztAuf } from '../js/startklar.js';
-import { geraet, nochOffen, wunschText } from '../js/wuensche.js';
+import { geraet, nochOffen, sendeWege, wunschText } from '../js/wuensche.js';
 
 test('Neuerungen: oberster Eintrag passt zur Version, Reihenfolge stimmt', () => {
   assert.equal(NEUES[0].version, VERSION); assert.ok(NEUES.every((n, i) => n.punkte.length && !Number.isNaN(Date.parse(n.am)) && (!i || n.version < NEUES[i - 1].version)));
@@ -222,6 +222,7 @@ test('Wünsche: lesbarer Text, älteste zuerst, Sicherung prüft sie', () => {
   const a = { id: 'a', art: 'wunsch', text: ' Düngen eintragen ', am: Date.UTC(2026, 11, 30, 12), version: 9, geteilt: null }, b = { ...a, id: 'b', art: 'unbekannt', text: 'Größere Knöpfe', am: a.am - 86_400_000, geteilt: 5 };
   assert.equal(wunschText([a], 'Karl', 'Android'), 'Rückmeldung zu Ackerlotse von Karl (Android)\n\nWunsch, 30. Dezember 2026, Version 9:\nDüngen eintragen');
   const t = wunschText([a, b], '', 'iPhone'); assert.ok(t.startsWith('Rückmeldung zu Ackerlotse (iPhone)') && t.indexOf('1. Wunsch, 29.') < t.indexOf('2. Wunsch, 30.') && t.indexOf('1. Wunsch') > 0);
+  const w = sendeWege('Größe & Maß\nzwei'); assert.equal(new URL(w.whatsapp).searchParams.get('text'), 'Größe & Maß\nzwei'); assert.equal(new URL(w.mail).searchParams.get('body'), 'Größe & Maß\r\nzwei'); assert.equal(sendeWege('x'.repeat(7000)).mail, null);
   assert.deepEqual(nochOffen([a, b]), [a]); assert.equal(geraet('Mozilla/5.0 (Macintosh)', 5), 'iPad'); assert.equal(geraet('Mozilla/5.0 (Macintosh)', 0), 'Computer');
   const s = { app: 'ackerlotse', format: 1, felder: [], steine: [], fahrten: [] };
   assert.equal(pruefeSicherung(JSON.stringify({ ...s, wuensche: [a] })).wuensche.length, 1); assert.ok(pruefeSicherung(JSON.stringify(s))); assert.throws(() => pruefeSicherung(JSON.stringify({ ...s, wuensche: [{ id: 'x' }] })));

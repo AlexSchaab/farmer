@@ -15,3 +15,10 @@ export function wunschText(liste, von = '', womit = geraet()) {
   const tag = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }), sortiert = [...liste].sort((a, b) => a.am - b.am);
   return [`Rückmeldung zu Ackerlotse${von ? ` von ${von}` : ''} (${womit})`, ...sortiert.map((w, i) => `${sortiert.length > 1 ? `${i + 1}. ` : ''}${wunschArt(w).name}, ${tag(w.am)}, Version ${w.version}:\n${w.text.trim()}`)].join('\n\n');
 }
+
+const LANG = 6000; // Zeichen: Längere Adressen schneiden manche Apps ab
+/** Adressen, die WhatsApp und Mail mit fertigem Text öffnen, den Empfänger wählt der Anwender. null: zu lang dafür */
+export function sendeWege(text) {
+  const t = encodeURIComponent(text);
+  return t.length > LANG ? { whatsapp: null, mail: null } : { whatsapp: `https://wa.me/?text=${t}`, mail: `mailto:?subject=${encodeURIComponent('Rückmeldung zu Ackerlotse')}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}` };
+}
