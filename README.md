@@ -20,6 +20,7 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 
 ## Aufbau
 
+- `js/start.js`: Startseite mit Modulen, `js/pferd.js`: Titelbild nach Tageszeit und Fellfarbe, `js/hof.js`: Sonnenstand, Jahreszahlen, Profil
 - `js/app.js`: Oberfläche, `js/fahrt.js`: eine Fahrt von Losfahren bis Bilanz
 - `js/ortung.js`: GPS mit Kalman-Filter, rechnet zwischen zwei Messungen weiter
 - `js/warner.js`: Welche Steine liegen in der Spur des Mähwerks? Warnt ab der eingestellten Entfernung, mindestens 6 Sekunden vorher
@@ -29,6 +30,10 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/mitteilung.js`, `js/update.js`, `sw.js`, `stempel.mjs`: Mitteilungen, Offline-Betrieb, Updates
 - `js/teilen.js`: QR-Code und Link zum Weitergeben, fest auf `https://alexschaab.github.io/farmer/`
 - `daten/gebiet.json`: Karte und vorerkannte Felder, gebaut von `werkstatt/gebiet.py`
+
+## Neues Modul
+
+Die Startseite zeichnet jedes Modul gleich. Ein Modul ist eine Beschreibung wie `ackerlotse()` in `js/app.js` (Name, Vorschau, Zahlen, Knöpfe) und kommt in `start()` in die Liste. Name, Hof, Pferd und Fellfarbe liegen im Local Storage unter `ackerlotse.profil` und sind Teil der Sicherung.
 
 ## Startgebiet
 

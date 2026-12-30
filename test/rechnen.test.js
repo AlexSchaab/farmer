@@ -8,6 +8,7 @@ import { Warner } from '../js/warner.js';
 import { Erkennung } from '../js/erkennung.js';
 import { Schrittzaehler } from '../js/schritte.js';
 import { pruefeSicherung } from '../js/db.js';
+import { jahr, licht, sauberesProfil, sonne, vorTagen } from '../js/hof.js';
 
 const quadrat = (x, y, a) => [[x, y], [x + a, y], [x + a, y + a], [x, y + a]];
 let same = 7; const zufall = () => (same = same * 16807 % 2147483647) / 2147483647;
@@ -91,5 +92,17 @@ test('Schritte: Gehen zählt, Stillstand nicht', () => {
 test('Sicherung: nur passende Dateien', () => {
   assert.throws(() => pruefeSicherung('{}')); assert.throws(() => pruefeSicherung(JSON.stringify({ app: 'ackerlotse', format: 1, felder: [{ id: 'a', name: 'x', teile: [[[0, 0]]] }], steine: [], fahrten: [] })));
   assert.ok(pruefeSicherung(JSON.stringify({ app: 'ackerlotse', format: 1, felder: [{ id: 'a', name: 'x', teile: [quadrat(0, 0, 9)] }], steine: [{ id: 's', x: 1, y: 2 }], fahrten: [] })));
+});
+test('Sonne: Sommer, Winter und Licht der Tageszeit', () => {
+  const nah = (d, soll) => assert.ok(Math.abs(d - Date.parse(soll)) < 6 * 60_000, `${d.toISOString()} statt ${soll}`);
+  const w = sonne(new Date('2026-12-21T12:00:00Z')), s = sonne(new Date('2026-06-21T12:00:00Z'));
+  nah(w.auf, '2026-12-21T07:30:00Z'); nah(w.unter, '2026-12-21T15:26:00Z'); nah(s.auf, '2026-06-21T03:15:00Z'); nah(s.unter, '2026-06-21T19:43:00Z');
+  assert.deepEqual(['T03:00', 'T07:40', 'T12:00', 'T15:00', 'T20:00'].map((t) => licht(new Date(`2026-12-21${t}:00Z`))), ['nacht', 'morgen', 'tag', 'abend', 'nacht']);
+});
+test('Startseite: Jahr, Tage und Profil', () => {
+  const am = (j, m, t, h = 12) => +new Date(j, m, t, h);
+  assert.deepEqual(jahr([{ start: am(2026, 4, 1), ende: am(2026, 4, 1, 14), meter: 1000, breite: 3 }, { start: am(2025, 4, 1), ende: am(2025, 4, 1, 14), meter: 9, breite: 3 }], 2026), { fahrten: 1, qm: 3000, meter: 1000, ms: 7_200_000 });
+  assert.equal(vorTagen(am(2026, 4, 1, 23), new Date(2026, 4, 2, 1)), 'gestern'); assert.equal(vorTagen(am(2026, 2, 28), new Date(2026, 2, 30, 1)), 'vor 2 Tagen');
+  assert.deepEqual(sauberesProfil({ name: ' Anna ', hof: 5, pferd: 'x'.repeat(99), boese: 1 }), { name: 'Anna', hof: '', pferd: 'x'.repeat(24), fell: '' });
 });
 test('Stempel passt zum Stand der Dateien', () => { execFileSync(process.execPath, ['stempel.mjs', '--pruefen'], { cwd: new URL('..', import.meta.url) }); });

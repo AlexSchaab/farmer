@@ -1,18 +1,21 @@
-// Oberfläche: Karte, Flächen eintragen, Fahrt starten, Küchentest, Einstellungen.
+// Oberfläche: Startseite, Karte, Flächen eintragen, Fahrt starten, Küchentest, Einstellungen.
 import { behalte, beiFehler, bestand, entferne, ladeAlles, neueId, setze, sicherung, spieleEin } from './db.js';
 import { Fahrt } from './fahrt.js';
 import { flaeche, hektar, inFlaeche, innenpunkt, kasten, vereinfacheRing, weite, zurStrecke } from './geo.js';
 import { Gebiet, Karte } from './karte.js';
+import { jahr, sauberesProfil } from './hof.js';
 import { audio, el, knopf, melde, speicher, stelle, ton, werte } from './kern.js';
 import { erlaube, stand, teileMit } from './mitteilung.js';
 import { gps } from './ortung.js';
 import { lenkOrtung, schrittOrtung, sensorenErlaubt } from './schritte.js';
+import { fellWahl, flaechenKarte, jahresBand, kopf, startseite } from './start.js';
 import { teilen } from './teilen.js';
 import { wacheUpdates } from './update.js';
 import { NEU, VERSION } from './version.js';
 
 const app = document.getElementById('app'), blatt = document.getElementById('blatt');
 const ZEICHEN = {
+  start: '<path d="M3 11 12 4l9 7M6 9v11h12V9"/>',
   ort: '<path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="6"/>',
   luft: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   mehr: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/>',
@@ -21,7 +24,7 @@ const ZEICHEN = {
 };
 const bild = (n) => el('span.zeichen', { html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ZEICHEN[n]}</svg>` });
 
-let karte, gebiet, fahrt = null, hausGps = null, folge = false, wahl = null, zeichnung = null, modus = null, updates = null, installieren = null;
+let karte, gebiet, fahrt = null, hausGps = null, folge = false, wahl = null, zeichnung = null, modus = null, updates = null, installieren = null, ort = 'start';
 const steineIn = (f) => bestand.steine.filter((s) => !s.test && inFlaeche(f, [s.x, s.y]));
 const qmVon = (f) => f.teile.reduce((s, t) => s + flaeche(t), 0);
 const grenzen = (teile) => kasten(teile.flat());
@@ -38,12 +41,46 @@ function zeige(titel, inhalt, knoepfe = [], { zu, offen = false } = {}) {
   return kasten2;
 }
 
-// ---- Startansicht ----
+// ---- Startseite ----
+const echteSteine = () => bestand.steine.filter((s) => !s.test);
+let profil = sauberesProfil(speicher.lies('profil', {}));
+const hofKopf = () => kopf(profil, { beiProfil: profilBlatt, beiEinstellungen: einstellungen, zeichen: bild('mehr') });
+/** Erstes Modul der Startseite. Weitere Module kommen als gleiche Beschreibung in die Liste in start(). */
+function ackerlotse() {
+  const felder = [...bestand.felder].sort((a, b) => (b.zuletzt ?? b.am) - (a.zuletzt ?? a.am)), steine = echteSteine(), j = new Date().getFullYear();
+  return {
+    name: 'Ackerlotse', satz: felder.length ? 'Deine Steinkarte' : 'Tippe auf der Karte auf dein erstes Feld', quelle: '© OpenStreetMap-Mitwirkende',
+    vorschau: (c) => karte.vorschau(c, felder.length ? alles() : [1000, -1600, 4000, 1400], felder, steine, felder.length ? 1.2 : 6),
+    zahlen: felder.length ? [[String(felder.length), felder.length === 1 ? 'Fläche' : 'Flächen'], [hektar(felder.reduce((s, f) => s + qmVon(f), 0)), 'zusammen'], [String(steine.length), steine.length === 1 ? 'Steinpunkt' : 'Steinpunkte']] : [],
+    oeffne: oeffneKarte, haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', oeffneKarte], ['Küchentest', kuechenWahl]],
+    mehr: [felder.length > 0 && el('section', el('h2', 'Deine Flächen'), el('div.flaechen', felder.map((f) => flaechenKarte(f, steine, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); })))), jahresBand(jahr(bestand.fahrten, j), j)],
+  };
+}
+function start() {
+  fahrt = null; zeichnung = null; modus = null; ort = 'start'; hausStopp(); karte.male = null; document.body.classList.add('daheim');
+  const oben = app.querySelector('.start')?.scrollTop ?? 0, k = hofKopf(), seite = startseite(k, [ackerlotse()]);
+  app.replaceChildren(seite); seite.scrollTop = oben; himmel(k.himmel);
+}
+const himmel = (farbe) => { document.querySelector('meta[name=theme-color]').content = farbe; };
+function lichtWechsel() { const alt = app.querySelector('.hof'); if (!alt || document.hidden) return; const k = hofKopf(); alt.replaceWith(k); himmel(k.himmel); }
+setInterval(lichtWechsel, 60_000); document.addEventListener('visibilitychange', lichtWechsel);
+function oeffneKarte() { haus(); if (standortFrei) hausOrtung(); }
+const ansicht = () => ort === 'start' ? start() : haus();
+function profilBlatt() {
+  const feld = (k, text, platz, max) => el('label.eingabe', text, el('input', { type: 'text', id: `profil-${k}`, value: profil[k], placeholder: platz, maxlength: max, autocomplete: 'off', enterkeyhint: 'done' }));
+  const felle = fellWahl(profil.fell || 'fuchs'), felder = [feld('name', 'Wie heißt du?', 'Vorname', 24), feld('hof', 'Wie heißt dein Hof?', 'Mein Hof', 32), feld('pferd', 'Wie heißt dein Pferd?', 'Name', 24)];
+  const fertig = () => { profil = sauberesProfil({ ...Object.fromEntries(['name', 'hof', 'pferd'].map((k, i) => [k, felder[i].querySelector('input').value])), fell: felle.wert }); speicher.setze('profil', profil); ton.gut(); schliesse(); ansicht(); };
+  for (const f of felder) f.addEventListener('keydown', (e) => { if (e.key === 'Enter') fertig(); });
+  zeige('Dein Hof, dein Pferd', [...felder, el('h3', 'Fellfarbe'), felle, el('p.matt', 'Das bleibt auf diesem Gerät.')], [['Speichern', fertig, 'haupt']]);
+}
+
+// ---- Karte des Ackerlotsen ----
 function haus() {
+  zurKarte();
   fahrt = null; zeichnung = null; modus = null;
   const leer = !bestand.felder.length;
   app.replaceChildren(el('div.haus',
-    el('div.marke', el('b', 'Ackerlotse'), el('span', leer ? 'Tippe auf der Karte auf dein Feld' : `${bestand.felder.length} ${bestand.felder.length === 1 ? 'Fläche' : 'Flächen'}, ${anzahl(bestand.steine.filter((s) => !s.test).length)}`)),
+    el('div.kopfleiste', knopf(bild('start'), start, 'rund', { 'aria-label': 'Zur Startseite' }), el('div.marke', el('b', 'Ackerlotse'), el('span', leer ? 'Tippe auf der Karte auf dein Feld' : `${bestand.felder.length} ${bestand.felder.length === 1 ? 'Fläche' : 'Flächen'}, ${anzahl(echteSteine().length)}`))),
     el('div.leiste', knopf(bild('ort'), findeMich, 'rund', { 'aria-label': 'Meinen Standort zeigen' }), knopf(bild('luft'), schalteLuft, `rund${werte.luftbild ? ' an' : ''}`, { 'aria-label': 'Luftbild', 'aria-pressed': werte.luftbild }), knopf(bild('mehr'), einstellungen, 'rund', { 'aria-label': 'Einstellungen' })),
     el('div.fuss', el('div.reihe', knopf([bild('liste'), 'Flächen'], liste, 'glas'), knopf([bild('stift'), 'Selbst einzeichnen'], () => zeichneNeu(), 'glas')), knopf('Losfahren', () => losfahren(), 'haupt gross'), knopf('Küchentest', kuechenWahl, 'leise'))));
   karte.gesperrt = false; karte.luftbild = werte.luftbild; karte.male = maleHaus; karte.neu();
@@ -62,7 +99,7 @@ function gpsMeldung(art) {
   if (art === 'weg') gpsWeg ??= setTimeout(() => melde('Gerade kein GPS-Signal.'), 5000); // kurze Aussetzer nicht melden
   else { clearTimeout(gpsWeg); gpsWeg = null; }
 }
-let gpsWeg = null;
+let gpsWeg = null, standortFrei = false;
 function hausOrtung() { if (!hausGps) hausGps = gps(gpsMeldung); }
 function hausStopp() { hausGps?.stopp(); hausGps = null; folge = false; clearTimeout(gpsWeg); gpsWeg = null; }
 function findeMich() {
@@ -74,7 +111,7 @@ function springe(l) {
   if (gebiet && !gebiet.drinnen([l.x, l.y])) { melde('Du bist außerhalb des Startgebiets im Westerwald. Hier gibt es noch keine Karte.', 5000); if (!karte.luftbild) return; }
   karte.mitte = [l.x, l.y]; karte.s = Math.max(karte.s, 1.2); karte.neu();
 }
-setInterval(() => { if (fahrt || !hausGps || document.hidden) return; const l = hausGps.lage(); if (!l) return; if (folge) springe(l); karte.neu(); }, 500);
+setInterval(() => { if (fahrt || ort === 'start' || !hausGps || document.hidden) return; const l = hausGps.lage(); if (!l) return; if (folge) springe(l); karte.neu(); }, 500);
 function schalteLuft() { stelle('luftbild', !werte.luftbild); if (werte.luftbild && !navigator.onLine) melde('Das Luftbild braucht Internet.'); haus(); }
 
 // ---- Tippen auf die Karte ----
@@ -185,8 +222,9 @@ function tippZeichnung(p, nah) {
 }
 
 // ---- Fahren ----
+const zurKarte = () => { ort = 'karte'; document.body.classList.remove('daheim'); himmel(getComputedStyle(document.documentElement).getPropertyValue('--grund').trim()); };
 function losfahren(f = null) {
-  audio(); schliesse(); hausStopp(); app.replaceChildren();
+  zurKarte(); audio(); schliesse(); hausStopp(); app.replaceChildren();
   if (stand() === 'default' && !speicher.lies('mitteilungGefragt', false)) { speicher.setze('mitteilungGefragt', true); erlaube(); }
   behalte();
   fahrt = new Fahrt({
@@ -233,9 +271,9 @@ function kuechenBlatt(f) {
 async function kueche(f, art) {
   audio(); const erlaubt = art === 'schritte' ? sensorenErlaubt() : true; // muss noch im Tipp starten
   if (!await erlaubt) { melde('Ohne Bewegungssensoren geht nur „Mit dem Finger lenken“.', 5000); return; }
-  schliesse(); hausStopp(); app.replaceChildren();
-  const start = innenpunkt(f.teile.reduce((a, b) => flaeche(b) > flaeche(a) ? b : a));
-  const quelle = art === 'schritte' ? schrittOrtung(start, werte.schritt) : lenkOrtung(start), diese = fahrt = new Fahrt({ karte, quelle, test: art, feld: f, vorschlag: () => null, beiEnde: bilanz });
+  zurKarte(); schliesse(); hausStopp(); app.replaceChildren();
+  const mitte = innenpunkt(f.teile.reduce((a, b) => flaeche(b) > flaeche(a) ? b : a));
+  const quelle = art === 'schritte' ? schrittOrtung(mitte, werte.schritt) : lenkOrtung(mitte), diese = fahrt = new Fahrt({ karte, quelle, test: art, feld: f, vorschlag: () => null, beiEnde: bilanz });
   if (art === 'schritte') setTimeout(() => { if (fahrt !== diese || quelle.daten) return; diese.ende(); kuechenBlatt(f); melde('Dieses Gerät meldet keine Bewegung. Nimm „Mit dem Finger lenken“.', 6000); }, 3000);
 }
 
@@ -248,8 +286,9 @@ function zahl(text, k, min, max, schritt, einheit) {
 function einstellungen() {
   const such = knopf('Nach neuer Version suchen', async () => { such.disabled = true; such.textContent = 'Suche läuft …'; const r = await updates?.suche() ?? 'ohne'; such.textContent = { neu: 'Neue Version wird geladen', aktuell: 'Du hast die neueste Version', offline: 'Gerade kein Internet', ohne: 'Hier nicht möglich' }[r]; });
   const thema = el('div.wahl', { role: 'group', 'aria-label': 'Darstellung' }, [['auto', 'Wie Handy'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([w, t]) => knopf(t, () => { stelle('thema', w); faerbe(); for (const x of thema.children) x.setAttribute('aria-pressed', x.textContent === t); }, '', { 'aria-pressed': werte.thema === w })));
-  const datei = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => { try { const d = await spieleEin(await datei.files[0].text()); schliesse(); haus(); karte.zeige(alles()); melde(`Eingelesen: ${d.felder.length} Flächen, ${anzahl(d.steine.length)}`); } catch (e) { melde(e instanceof SyntaxError ? 'Das ist keine Ackerlotse-Sicherung.' : e.message, 5000); } } });
+  const datei = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => { try { const d = await spieleEin(await datei.files[0].text()); if (d.profil) { profil = sauberesProfil(d.profil); speicher.setze('profil', profil); } schliesse(); ansicht(); karte.zeige(alles()); melde(`Eingelesen: ${d.felder.length} Flächen, ${anzahl(d.steine.length)}`); } catch (e) { melde(e instanceof SyntaxError ? 'Das ist keine Ackerlotse-Sicherung.' : e.message, 5000); } } });
   zeige('Einstellungen', [
+    knopf('Name, Hof und Pferd', profilBlatt),
     el('h3', 'Mähwerk und Warnung'), zahl('Arbeitsbreite', 'breite', 1, 12, .5, 'm'), zahl('Mähwerk vor dem Handy', 'versatz', -10, 10, .5, 'm'), el('p.matt', 'Minus heißt: Das Mähwerk hängt hinten.'), zahl('Warnen ab', 'abstand', 10, 80, 5, 'm'), el('p.matt', 'Bei schneller Fahrt warnt die App früher, mindestens 6 Sekunden vorher.'),
     schalter('Töne', 'ton'), schalter('Ansage mit Stimme', 'sprache', () => { if (!werte.sprache) window.speechSynthesis?.cancel(); }),
     el('h3', 'Mitteilungen'), mitteilungZeile(),
@@ -271,7 +310,7 @@ function mitteilungZeile() {
   neu(); return box;
 }
 async function sichere() {
-  const name = `ackerlotse-${new Date().toISOString().slice(0, 10)}.json`, f = new File([sicherung()], name, { type: 'application/json' });
+  const name = `ackerlotse-${new Date().toISOString().slice(0, 10)}.json`, f = new File([sicherung({ profil })], name, { type: 'application/json' });
   try { if (navigator.canShare?.({ files: [f] }) && matchMedia('(pointer:coarse)').matches) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   const u = URL.createObjectURL(f), a = el('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10_000);
 }
@@ -284,13 +323,13 @@ function installHilfe() {
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installieren = e; });
 
 const hellesHandy = matchMedia('(prefers-color-scheme: light)');
-function faerbe() { const hell = werte.thema === 'hell' || (werte.thema === 'auto' && hellesHandy.matches); document.documentElement.dataset.thema = hell ? 'hell' : 'dunkel'; document.querySelector('meta[name=theme-color]').content = hell ? '#e8eadd' : '#1a211f'; if (karte) { karte.dunkel = !hell; karte.neu(); } }
+function faerbe() { const hell = werte.thema === 'hell' || (werte.thema === 'auto' && hellesHandy.matches); document.documentElement.dataset.thema = hell ? 'hell' : 'dunkel'; if (karte) { karte.dunkel = !hell; if (fahrt || ort === 'karte') { himmel(hell ? '#e8eadd' : '#1a211f'); karte.neu(); } else if (app.firstChild) start(); } }
 hellesHandy.addEventListener('change', faerbe);
 
 // ---- Zurück-Taste: schließt erst Offenes und beendet nie aus Versehen eine Fahrt ----
 history.pushState(null, '');
 addEventListener('popstate', () => {
-  if (blatt.firstChild) schliesse(); else if (fahrt) melde('Die Fahrt läuft noch. Zum Aufhören „Fahrt beenden“ antippen.'); else if (zeichnung || modus) haus(); else { history.back(); return; }
+  if (blatt.firstChild) schliesse(); else if (fahrt) melde('Die Fahrt läuft noch. Zum Aufhören „Fahrt beenden“ antippen.'); else if (zeichnung || modus) haus(); else if (ort === 'karte') start(); else { history.back(); return; }
   history.pushState(null, '');
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && blatt.firstChild) schliesse(); });
@@ -302,12 +341,12 @@ const [daten, land] = await Promise.allSettled([ladeAlles(), Gebiet.lade()]);
 gebiet = land.value ?? null;
 karte = new Karte(document.getElementById('karte'), gebiet);
 Object.assign(karte, { beiTipp: tipp, beiZug: zieheEcke, beiBewegung: () => { folge = false; }, beiLuftFehler: () => { stelle('luftbild', false); karte.luftbild = false; if (navigator.onLine) melde('Das Luftbild ist gerade nicht erreichbar. Du siehst wieder die gezeichnete Karte.', 5000); if (!fahrt && !zeichnung && !modus && !blatt.firstChild) haus(); else if (!fahrt) karte.neu(); } });
-faerbe(); haus(); karte.zeige(alles(), [80, 20, 240, 20], 2);
+faerbe(); start(); karte.zeige(alles(), [80, 20, 240, 20], 2);
 if (gebiet && !bestand.felder.length) { karte.s = Math.max(karte.s, innerHeight / (gebiet.rahmen[3] - gebiet.rahmen[1])); karte.mitte = [2500, -100]; } // hochkant bildfüllend statt als schmaler Streifen
-document.fonts?.ready.then(() => karte.neu());
+document.fonts?.ready.then(() => { if (ort === 'start' && !fahrt) start(); else karte.neu(); });
 if (daten.status === 'rejected') melde('Die gespeicherten Daten lassen sich nicht öffnen. Im privaten Modus geht das nicht.', 8000);
 else if (!gebiet) melde('Die Karte konnte nicht geladen werden. Bitte mit Internet neu öffnen.', 8000);
-navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted' && !fahrt) hausOrtung(); }).catch(() => {});
+navigator.permissions?.query({ name: 'geolocation' }).then((p) => { const pruefe = () => { standortFrei = p.state === 'granted'; }; pruefe(); p.onchange = pruefe; if (standortFrei && ort === 'karte' && !fahrt) hausOrtung(); }).catch(() => {});
 
 const gesehen = speicher.lies('version', 0);
 if (gesehen && gesehen < VERSION) melde(`Neu: ${NEU}`, 7000);

@@ -98,6 +98,39 @@ body:has(.fahrt) #hinweis{top:calc(186px + var(--oben))}
 
 body:has(.marke.lang) #hinweis{top:calc(112px + var(--oben))}
 
+/* Startseite */
+.daheim #karte,.daheim #quelle{visibility:hidden}
+.kopfleiste{position:absolute;display:flex;align-items:center;gap:10px;max-width:calc(100% - 92px)}.kopfleiste .rund{flex:none}.kopfleiste .marke{position:static;max-width:none}
+.start{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;touch-action:pan-y;background:var(--grund)}
+.hof{position:relative;height:clamp(430px,62dvh,600px);overflow:hidden;color:#fff}
+.szene svg{position:absolute}.land{inset:0;width:100%;height:100%}.pferd{right:-26px;bottom:-14px;height:min(70%,400px)}
+.ohr{transform-box:fill-box;transform-origin:50% 100%;animation:ohr 7s infinite}.ohr.vorn{animation-delay:.12s}@keyframes ohr{0%,90%,100%{transform:none}93%{transform:rotate(-9deg)}96%{transform:rotate(4deg)}}
+.auge{transform-box:fill-box;transform-origin:50% 50%;animation:auge 5.3s infinite}@keyframes auge{0%,95%,100%{transform:none}97.5%{transform:scaleY(.08)}}
+.hofzeile{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(12px + var(--oben)) calc(14px + var(--rechts)) 0 calc(20px + var(--links))}
+.hofzeile b{font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hofzeile .rund{flex:none;background:rgba(8,20,26,.34);border-color:rgba(255,255,255,.25)}
+.gruss{position:relative;padding:4px 20px 0 calc(20px + var(--links))}.gruss p{font-size:16px;font-weight:600}.gruss .hell{max-width:min(50%,230px);line-height:1.3}
+h1{margin:0 0 8px;font-size:clamp(34px,10vw,46px);font-weight:820;font-stretch:112%;letter-spacing:-.025em;line-height:1.04;overflow-wrap:anywhere}
+.schild{position:absolute;left:calc(20px + var(--links));bottom:54px;max-width:46%;min-height:44px;padding:6px 16px;border-radius:12px;background:#ffd23f;color:#1d1a08;font-weight:750;line-height:1.2;overflow-wrap:anywhere;text-align:left}
+.module{position:relative;display:grid;gap:28px;max-width:640px;margin:-32px auto 0;padding:0 calc(16px + var(--rechts)) calc(28px + var(--unten)) calc(16px + var(--links))}
+.modul{display:grid;gap:14px}.modul>.haupt{box-shadow:0 10px 26px rgba(0,0,0,.28)}.modul section{margin-top:14px}.modul h2{margin-bottom:12px}
+.modulkarte{border-radius:24px;background:var(--glas2);overflow:hidden;display:grid;gap:12px;padding-bottom:14px}.modulkarte>.kacheln,.modulkarte>.taten{margin:0 14px}
+.modulkarte .kacheln b{font-size:20px}.modulkarte .taten button,.flaeche{background:var(--glas2);border-radius:14px}.modulkarte .taten button{min-height:48px;padding:6px 14px;font-weight:650}
+.oeffner{display:grid;text-align:left}.oeffner:active{transform:none}.oeffner:focus-visible{outline-offset:-3px;border-radius:24px}
+.vorschau{position:relative;display:block;height:210px}.vorschau canvas{display:block;width:100%;height:100%}.vorschau small{position:absolute;right:8px;bottom:4px;font-size:10px;color:var(--matt)}
+.modulname{display:grid;padding:14px 18px 0}.modulname b{font-size:24px;font-weight:800;font-stretch:114%;letter-spacing:-.02em;line-height:1.15}.modulname span{color:var(--matt);font-size:15px}
+.flaechen{display:flex;gap:10px;overflow-x:auto;margin:0 -16px;padding:0 16px 4px;scrollbar-width:none;touch-action:pan-x pan-y}.flaechen::-webkit-scrollbar{display:none}
+.flaeche{flex:0 0 152px;display:grid;align-content:start;text-align:left;padding:12px 14px 14px;border-radius:20px}.flaeche svg{display:block;width:92px;height:92px;margin:0 auto 8px}
+.flaeche path{fill:color-mix(in srgb,var(--akzent) 22%,transparent);stroke:var(--akzent);stroke-width:2.4;stroke-linejoin:round}.flaeche circle{fill:var(--stein)}
+.flaeche b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.flaeche small{font-size:13.5px;color:var(--matt)}
+.jahr>div{display:flex;flex-wrap:wrap;gap:12px 26px}.jahr span{color:var(--matt);font-size:14px}.jahr b{display:block;color:var(--text);font-size:30px;font-weight:820;line-height:1.1;font-stretch:92%;white-space:nowrap}
+.eingabe{display:grid;gap:6px;font-weight:650}
+.felle{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.felle button{display:grid;justify-items:center;gap:6px;padding:10px 4px;border-radius:16px;background:var(--glas2);font-size:15px;font-weight:650;border:2px solid transparent}.felle i{width:42px;height:42px;border-radius:50%}.felle [aria-pressed=true]{border-color:var(--akzent)}
+@media (min-width:820px),(orientation:landscape) and (max-height:620px){
+  .start{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hof{position:sticky;top:0;height:100dvh}.module{margin:0 auto;width:100%;padding-top:calc(18px + var(--oben))}
+}
+@media (orientation:landscape) and (max-height:620px){h1{font-size:30px}.gruss p{font-size:14px}.schild{bottom:16px}.pferd{height:78%}}
+@media (max-height:620px){.sonne{display:none}}
+
 /* Quer, wie in der Halterung im Schlepper: Knöpfe rechts am Rand, die Fahrbahn links bleibt frei. */
 @media (orientation:landscape) and (max-height:620px){
   .fahrt .anzeige,.fahrt .alarm{max-width:min(56vw,560px)}
