@@ -8,6 +8,7 @@ import { Fahrt } from './fahrt.js';
 import { flaeche, hektar, inFlaeche, innenpunkt, kasten, vereinfacheRing, weite, zurStrecke } from './geo.js';
 import { Gebiet, Karte } from './karte.js';
 import { jahr, sauberesProfil } from './hof.js';
+import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon, freieFarbe, landFarbe, landwirt, landwirte } from './landwirte.js';
 import { audio, el, knopf, melde, speicher, stelle, ton, werte } from './kern.js';
 import { erlaube, stand, teileMit } from './mitteilung.js';
 import { NEUES, seit } from './neues.js';
@@ -31,7 +32,7 @@ const ZEICHEN = {
 };
 const bild = (n) => el('span.zeichen', { html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ZEICHEN[n]}</svg>` });
 
-let karte, gebiet, fahrt = null, hausGps = null, folge = false, wahl = null, zeichnung = null, modus = null, updates = null, installieren = null, ort = 'start';
+let karte, gebiet, fahrt = null, hausGps = null, folge = false, wahl = null, zeichnung = null, modus = null, updates = null, installieren = null, ort = 'start', fuer = null; // fuer: Landwirt, für den gerade Flächen eingetragen werden
 const steineIn = (f) => bestand.steine.filter((s) => !s.test && inFlaeche(f, [s.x, s.y]));
 const qmVon = (f) => f.teile.reduce((s, t) => s + flaeche(t), 0);
 const grenzen = (teile) => kasten(teile.flat());
@@ -48,6 +49,48 @@ function zeige(titel, inhalt, knoepfe = [], { zu, offen = false } = {}) {
   return kasten2;
 }
 
+// ---- Landwirte ----
+const eigenerHof = () => profil.hof || 'Mein Hof', hofName = (l) => l?.name ?? eigenerHof();
+const wem = (f, hell) => { const l = besitzer(f); return l && { name: l.name, farbe: landFarbe(l, hell) }; };
+const wieViele = (n) => `${n} ${n === 1 ? 'Fläche' : 'Flächen'}`;
+const landZeichen = (l) => artZeichen(l ? { wert: landFarbe(l, false), buchstabe: [...l.name][0].toUpperCase() } : { wert: '#17683f', bild: 'M3 11 12 4l9 7M6 9v11h12V9' });
+const landZeile = (l, tippe, attrs = {}) => { const f = flaechenVon(l?.id ?? null); return knopf([el('b.artname', landZeichen(l), hofName(l)), el('span', f.length ? `${wieViele(f.length)} · ${hektar(f.reduce((s, x) => s + qmVon(x), 0))}` : 'Noch keine Fläche')], () => tippe(l), '', attrs); };
+const landListe = (tippe, gewaehlt) => el('div.liste', [null, ...landwirte()].map((l) => landZeile(l, tippe, gewaehlt === undefined ? {} : { 'aria-pressed': (l?.id ?? null) === gewaehlt })));
+/** Eigener Hof oder ein Landwirt. tippe(l), l ist null für den eigenen Hof. gewaehlt: Kennung, null oder weglassen */
+function landWahl(titel, tippe, gewaehlt) { zeige(titel, landListe(tippe, gewaehlt), [['Neuen Landwirt anlegen', () => landAnlegen(null, tippe)]]); }
+/** Anlegen oder ändern. danach(l) nach dem Speichern */
+function landAnlegen(l, danach) {
+  const name = el('input', { type: 'text', value: l?.name ?? '', maxlength: '32', placeholder: 'Zum Beispiel Karl Müller', 'aria-label': 'Name des Landwirts', enterkeyhint: 'done', autocomplete: 'off' }), farbe = farbWahl(l?.farbe ?? freieFarbe());
+  const notiz = el('textarea', { rows: '2', maxlength: '600', placeholder: 'Telefon, Absprachen, Zufahrt', 'aria-label': 'Notiz' }); notiz.value = l?.notiz ?? '';
+  const fertig = async () => { let neu; try { neu = baueLandwirt({ name: name.value, farbe: farbe.wert, notiz: notiz.value }, l); } catch (e) { melde(e.message); name.focus(); return; } await setze('landwirte', neu); behalte(); ton.gut(); schliesse(); if (ort === 'start') start(); danach(neu); };
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') fertig(); });
+  zeige(l ? 'Landwirt ändern' : 'Neuer Landwirt', [name, el('h3', 'Farbe seiner Flächen auf der Karte'), farbe, el('h3', 'Notiz'), notiz, el('p.matt', 'Die Notiz bleibt auf diesem Gerät, auch wenn du Steine teilst.')], [['Speichern', fertig, 'haupt'], ...(l ? [['Löschen', () => landLoeschen(l), 'rot']] : [])]);
+  if (!l) name.focus({ preventScroll: true });
+}
+function landLoeschen(l) {
+  const felder = flaechenVon(l.id), steine = bestand.steine.filter((s) => felder.some((f) => inFlaeche(f, [s.x, s.y])));
+  const weg = async (mit) => {
+    if (mit) { await entferne('steine', ...steine.map((s) => s.id)); await entferne('felder', ...felder.map((f) => f.id)); } else await setze('felder', ...felder.map((f) => ({ ...f, landwirt: null, geaendert: Date.now() })));
+    await setze('landwirte', { ...l, notiz: '', weg: true, geaendert: Date.now() }); if (fuer?.id === l.id) fuer = null; schliesse(); ansicht(); melde('Gelöscht');
+  };
+  zeige(`„${l.name}“ löschen?`, el('p', felder.length ? `${wieViele(felder.length)} mit ${anzahl(steine.length)} ${felder.length === 1 ? 'gehört' : 'gehören'} dazu.` : 'Es sind keine Flächen zugeordnet.'), [...(felder.length ? [[`Flächen zu „${eigenerHof()}“ übernehmen`, () => weg(false)], ['Flächen und Hindernisse mitlöschen', () => weg(true), 'rot']] : [['Löschen', () => weg(false), 'rot']]), ['Behalten', () => landBlatt(l)]]);
+}
+/** Überblick über einen Landwirt, null für den eigenen Hof */
+function landBlatt(l) {
+  const id = l?.id ?? null, felder = flaechenVon(id).sort((a, b) => (b.zuletzt ?? b.am) - (a.zuletzt ?? a.am)), n = felder.reduce((s, f) => s + steineIn(f).length, 0);
+  const alle = fahrtenFuer(id).sort((a, b) => b.start - a.start), j = new Date().getFullYear(), diesJahr = jahr(alle, j), wert = (z, t) => el('span', el('b', z), t);
+  zeige(hofName(l), [
+    el('div.kacheln', wert(String(felder.length), felder.length === 1 ? 'Fläche' : 'Flächen'), wert(hektar(felder.reduce((s, f) => s + qmVon(f), 0)), 'zusammen'), wert(String(n), n === 1 ? 'Hindernis' : 'Hindernisse')),
+    l?.notiz && el('p.notiz', l.notiz),
+    felder.length > 0 && [el('h3', 'Flächen'), el('div.liste', felder.map((f) => feldZeile(f, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); })))],
+    alle.length > 0 && [el('h3', 'Gefahren'), diesJahr.fahrten > 0 && el('p', `${j}: ${diesJahr.fahrten} ${diesJahr.fahrten === 1 ? 'Fahrt' : 'Fahrten'}, ${hektar(diesJahr.qm)} gemäht (grob), ${Math.max(1, Math.round(diesJahr.ms / 60_000))} min`),
+      el('ul', alle.slice(0, 5).map((f) => el('li', `${datum(f.start)}: ${bestand.felder.find((x) => x.id === f.feld)?.name ?? 'ohne Fläche'}, ${hektar(f.meter * f.breite)}`)))],
+    el('div.taten', knopf('Fläche eintragen', () => { schliesse(); oeffneKarte(l); }), l ? knopf('Name, Farbe und Notiz', () => landAnlegen(l, landBlatt)) : knopf('Name und Hof ändern', profilBlatt)),
+  ], [[l ? `Für ${l.name} losfahren` : 'Losfahren', () => fahre(l), 'haupt']]);
+}
+function landwirteBlatt() { zeige('Landwirte', [landListe(landBlatt), !landwirte().length && el('p.matt', 'Leg Kollegen an, für die du fährst. Ihre Flächen und Hindernisse stehen dann unter ihrem Namen.')], [['Neuen Landwirt anlegen', () => landAnlegen(null, landBlatt), 'haupt']]); }
+const landTeil = () => landwirte().length ? el('section', el('h2', 'Landwirte'), landListe(landBlatt), el('div.taten', knopf('Neuen Landwirt anlegen', () => landAnlegen(null, landBlatt)))) : knopf([el('b', 'Du fährst auch für andere?'), el('span', 'Leg Landwirte an und ordne ihnen ihre Flächen zu.')], () => landAnlegen(null, landBlatt), 'wunschkarte');
+
 // ---- Startseite ----
 const echteSteine = () => bestand.steine.filter((s) => !s.test);
 let profil = sauberesProfil(speicher.lies('profil', {}));
@@ -59,19 +102,19 @@ function ackerlotse() {
     name: 'Ackerlotse', satz: felder.length ? 'Deine Steinkarte' : 'Tippe auf der Karte auf dein erstes Feld', quelle: '© OpenStreetMap-Mitwirkende',
     vorschau: (c) => karte.vorschau(c, felder.length ? alles() : [1000, -1600, 4000, 1400], felder, steine, felder.length ? 1.2 : 6),
     zahlen: felder.length ? [[String(felder.length), felder.length === 1 ? 'Fläche' : 'Flächen'], [hektar(felder.reduce((s, f) => s + qmVon(f), 0)), 'zusammen'], [String(steine.length), steine.length === 1 ? 'Hindernis' : 'Hindernisse']] : [],
-    oeffne: oeffneKarte, haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', oeffneKarte], ['Küchentest', kuechenWahl], ['Steine teilen', austauschBlatt]],
-    mehr: [felder.length > 0 && el('section', el('h2', 'Deine Flächen'), el('div.flaechen', felder.map((f) => flaechenKarte(f, steine, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); })))), jahresBand(jahr(bestand.fahrten, j), j)],
+    oeffne: () => oeffneKarte(), haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', () => oeffneKarte()], ['Küchentest', kuechenWahl], ['Steine teilen', austauschBlatt]],
+    mehr: [landTeil(), felder.length > 0 && el('section', el('h2', landwirte().length ? 'Alle Flächen' : 'Deine Flächen'), el('div.flaechen', felder.map((f) => flaechenKarte(f, steine, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); }, wem(f, karte.dunkel))))), jahresBand(jahr(bestand.fahrten, j), j)],
   };
 }
 function start() {
-  fahrt = null; zeichnung = null; modus = null; ort = 'start'; hausStopp(); karte.male = null; document.body.classList.add('daheim');
+  fahrt = null; zeichnung = null; modus = null; fuer = null; ort = 'start'; hausStopp(); karte.male = null; document.body.classList.add('daheim');
   const oben = app.querySelector('.start')?.scrollTop ?? 0, k = hofKopf(), seite = startseite(k, [ackerlotse()], [wunschKarte(), knopf(`Version ${VERSION} · Was ist neu?`, () => neuesBlatt(), 'versionszeile')]);
   app.replaceChildren(seite); seite.scrollTop = oben; himmel(k.himmel);
 }
 const himmel = (farbe) => { document.querySelector('meta[name=theme-color]').content = farbe; };
 function lichtWechsel() { const alt = app.querySelector('.hof'); if (!alt || document.hidden) return; const k = hofKopf(); if (alt.dataset.licht === k.dataset.licht) alt.querySelector('.gruss').replaceWith(k.querySelector('.gruss')); else { alt.replaceWith(k); himmel(k.himmel); } }
 setInterval(lichtWechsel, 60_000); document.addEventListener('visibilitychange', lichtWechsel);
-function oeffneKarte() { haus(); if (standortFrei) hausOrtung(); }
+function oeffneKarte(l = null) { fuer = l; haus(); if (standortFrei) hausOrtung(); }
 const ansicht = () => ort === 'start' ? start() : haus();
 function profilBlatt() {
   const feld = (k, text, platz, max) => el('label.eingabe', text, el('input', { type: 'text', id: `profil-${k}`, value: profil[k], placeholder: platz, maxlength: max, autocomplete: 'off', enterkeyhint: 'done' }));
@@ -87,7 +130,7 @@ function haus() {
   fahrt = null; zeichnung = null; modus = null;
   const leer = !bestand.felder.length;
   app.replaceChildren(el('div.haus',
-    el('div.kopfleiste', knopf(bild('start'), start, 'rund', { 'aria-label': 'Zur Startseite' }), el('div.marke', el('b', 'Ackerlotse'), el('span', leer ? 'Tippe auf der Karte auf dein Feld' : `${bestand.felder.length} ${bestand.felder.length === 1 ? 'Fläche' : 'Flächen'}, ${anzahl(echteSteine().length)}`))),
+    el('div.kopfleiste', knopf(bild('start'), start, 'rund', { 'aria-label': 'Zur Startseite' }), el('div.marke', el('b', fuer ? `Für ${fuer.name}` : 'Ackerlotse'), el('span', fuer ? 'Tippe auf der Karte auf die Fläche' : leer ? 'Tippe auf der Karte auf dein Feld' : `${bestand.felder.length} ${bestand.felder.length === 1 ? 'Fläche' : 'Flächen'}, ${anzahl(echteSteine().length)}`))),
     el('div.leiste', knopf(bild('ort'), findeMich, 'rund', { 'aria-label': 'Meinen Standort zeigen' }), knopf(bild('luft'), schalteLuft, `rund${werte.luftbild ? ' an' : ''}`, { 'aria-label': 'Luftbild', 'aria-pressed': werte.luftbild }), knopf(bild('mehr'), einstellungen, 'rund', { 'aria-label': 'Einstellungen' })),
     el('div.fuss', el('div.reihe', knopf([bild('liste'), 'Flächen'], liste, 'glas'), knopf([bild('stift'), 'Selbst einzeichnen'], () => zeichneNeu(), 'glas')), knopf('Losfahren', () => losfahren(), 'haupt gross'), knopf('Küchentest', kuechenWahl, 'leise'))));
   karte.gesperrt = false; karte.luftbild = werte.luftbild; karte.male = maleHaus; karte.neu();
@@ -139,19 +182,20 @@ const ART = ['Feld', 'Wiese', 'Acker', 'Obstwiese'];
 function nameFuer(ring) { const ort = gebiet?.naherOrt(innenpunkt(ring)) ?? 'Fläche'; let n = 1; while (bestand.felder.some((f) => f.name === `${ort} ${n}`)) n++; return `${ort} ${n}`; }
 function vorschlagBlatt(v) {
   const ort = gebiet.naherOrt(innenpunkt(v.ring));
-  zeige(`${ART[v.art]}${ort ? ` bei ${ort}` : ''}`, [el('p.gross', hektar(flaeche(v.ring))), el('p.matt', 'Die Grenze kommt aus Satellitenbildern und OpenStreetMap. Du kannst sie nach dem Eintragen anpassen.')], [['Als meine Fläche eintragen', () => benenne([v.ring]), 'haupt']], { offen: true });
+  zeige(`${ART[v.art]}${ort ? ` bei ${ort}` : ''}`, [el('p.gross', hektar(flaeche(v.ring))), el('p.matt', 'Die Grenze kommt aus Satellitenbildern und OpenStreetMap. Du kannst sie nach dem Eintragen anpassen.')], [[fuer ? `Für ${fuer.name} eintragen` : 'Als Fläche eintragen', () => benenne([v.ring]), 'haupt']], { offen: true });
   wahl = { ringe: [v.ring] }; karte.neu();
 }
 /** Fragt nach dem Namen und speichert. danach(feld) statt des Feldblatts. */
 function benenne(teile, { feld = null, danach } = {}) {
   const eingabe = el('input', { type: 'text', value: feld?.name ?? nameFuer(teile[0]), maxlength: '40', 'aria-label': 'Name der Fläche', enterkeyhint: 'done', autocomplete: 'off' });
+  let wer = fuer; const werWahl = !feld && landwirte().length > 0 && el('div.wer', { role: 'group', 'aria-label': 'Wem gehört die Fläche?' }, [null, ...landwirte()].map((l) => { const k = knopf([landZeichen(l), hofName(l)], () => { wer = l; for (const x of werWahl.children) x.setAttribute('aria-pressed', x === k); }, '', { 'aria-pressed': (l?.id ?? null) === (wer?.id ?? null) }); return k; }));
   const fertig = async () => {
-    const f = { ...feld, id: feld?.id ?? neueId(), name: eingabe.value.trim() || nameFuer(teile[0]), teile, am: feld?.am ?? Date.now(), ...(feld && { geaendert: Date.now() }) }; delete f.punkt;
-    await setze('felder', f); behalte(); ton.gut(); schliesse(); melde(feld ? 'Gespeichert' : `„${f.name}“ ist eingetragen`);
+    const f = { landwirt: wer?.id ?? null, ...feld, id: feld?.id ?? neueId(), name: eingabe.value.trim() || nameFuer(teile[0]), teile, am: feld?.am ?? Date.now(), ...(feld && { geaendert: Date.now() }) }; delete f.punkt;
+    await setze('felder', f); behalte(); ton.gut(); schliesse(); melde(feld ? 'Gespeichert' : `„${f.name}“ ist ${wer ? `für ${wer.name} ` : ''}eingetragen`);
     if (danach) danach(f); else { haus(); feldBlatt(f); }
   };
   eingabe.addEventListener('keydown', (e) => { if (e.key === 'Enter') fertig(); });
-  zeige('Wie heißt die Fläche?', [eingabe, el('p.matt', hektar(teile.reduce((s, t) => s + flaeche(t), 0)))], [['Speichern', fertig, 'haupt']]);
+  zeige('Wie heißt die Fläche?', [eingabe, el('p.matt', hektar(teile.reduce((s, t) => s + flaeche(t), 0))), werWahl && [el('h3', 'Gehört zu'), werWahl]], [['Speichern', fertig, 'haupt']]);
   wahl = { ringe: teile }; if (!fahrt) karte.neu(); eingabe.select();
 }
 function feldBlatt(f) {
@@ -159,12 +203,14 @@ function feldBlatt(f) {
   if (karte.s < .15) karte.zeige(grenzen(f.teile), undefined, 3);
   zeige(f.name, [
     el('div.kacheln', el('span', el('b', hektar(qmVon(f))), 'Größe'), el('span', el('b', String(n)), n === 1 ? 'Hindernis' : 'Hindernisse'), el('span', el('b', String(strecken)), strecken === 1 ? 'Strecke' : 'Strecken')),
+    besitzer(f) && el('p', `Gehört zu ${besitzer(f).name}`),
     n > 0 && el('p', zaehle(einzeln)),
     el('p.matt', f.zuletzt ? `Zuletzt befahren am ${datum(f.zuletzt)}` : 'Noch nicht befahren'),
-    el('div.taten', knopf('Hindernisse von Hand setzen', () => steineSetzen(f)), knopf('Grenze anpassen', () => zeichneNeu(f)), knopf('Teilfläche dazunehmen', () => teilDazu(f)), knopf('Umbenennen', () => benenne(f.teile, { feld: f })), knopf('Löschen', () => loescheFeld(f), 'rot')),
+    el('div.taten', knopf('Hindernisse von Hand setzen', () => steineSetzen(f)), knopf('Grenze anpassen', () => zeichneNeu(f)), knopf('Teilfläche dazunehmen', () => teilDazu(f)), knopf('Umbenennen', () => benenne(f.teile, { feld: f })), knopf(besitzer(f) ? 'Landwirt ändern' : 'Landwirt zuordnen', () => landWahl('Wem gehört die Fläche?', (l) => ordneZu(f, l), besitzer(f)?.id ?? null)), knopf('Löschen', () => loescheFeld(f), 'rot')),
   ], [['Hier losfahren', () => losfahren(f), 'haupt'], ['Küchentest', () => kuechenBlatt(f)]], { offen: true });
   wahl = { feld: f }; karte.neu();
 }
+async function ordneZu(f, l) { const neu = { ...f, landwirt: l?.id ?? null, geaendert: Date.now() }; await setze('felder', neu); ton.gut(); schliesse(); feldBlatt(neu); melde(`„${f.name}“ gehört jetzt zu ${hofName(l)}`); }
 function loescheFeld(f) {
   const steine = bestand.steine.filter((s) => inFlaeche(f, [s.x, s.y]));
   const weg = async (mit) => { if (mit) await entferne('steine', ...steine.map((s) => s.id)); await entferne('felder', f.id); schliesse(); haus(); melde('Gelöscht'); };
@@ -201,9 +247,11 @@ function kategorienBlatt() {
   const meine = eigene();
   zeige('Eigene Kategorien', meine.length ? el('div.liste', meine.map((k) => knopf([el('b.artname', artZeichen(art(k.id)), k.name), el('span', 'Ändern')], () => kategorieBlatt(k, kategorienBlatt)))) : el('p', 'Lege an, was in der Vorauswahl fehlt, zum Beispiel eine Viehtränke. Beim Fahren findest du es unter „Etwas anderes“ ganz oben.'), [['Neue Kategorie', () => kategorieBlatt(null, kategorienBlatt), 'haupt'], ['Fertig', schliesse]]);
 }
+const feldZeile = (f, tippe) => knopf([el('b', f.name), el('span', `${hektar(qmVon(f))} · ${anzahl(steineIn(f).length)}`)], tippe);
 function liste() {
   const f = [...bestand.felder].sort((a, b) => (b.zuletzt ?? b.am) - (a.zuletzt ?? a.am));
-  zeige('Meine Flächen', f.length ? [el('p.matt', `Zusammen ${hektar(f.reduce((s, x) => s + qmVon(x), 0))}`), el('div.liste', f.map((x) => knopf([el('b', x.name), el('span', `${hektar(qmVon(x))} · ${anzahl(steineIn(x).length)}`)], () => { karte.zeige(grenzen(x.teile), undefined, 3); feldBlatt(x); })))]
+  const zeilen = (x) => el('div.liste', x.map((y) => feldZeile(y, () => { karte.zeige(grenzen(y.teile), undefined, 3); feldBlatt(y); }))), gruppen = [null, ...landwirte()].map((l) => [l, f.filter((x) => (besitzer(x)?.id ?? null) === (l?.id ?? null))]).filter(([, x]) => x.length);
+  zeige(landwirte().length ? 'Alle Flächen' : 'Meine Flächen', f.length ? [el('p.matt', `Zusammen ${hektar(f.reduce((s, x) => s + qmVon(x), 0))}`), landwirte().length ? gruppen.map(([l, x]) => [el('h3', hofName(l)), zeilen(x)]) : zeilen(f)]
     : [el('p', 'Noch keine Fläche eingetragen.'), el('p.matt', 'Tippe auf der Karte auf dein Feld. Die Grenzen sind für das Gebiet zwischen Stockum-Püschen, Elbingen, Mähren und Roßbach schon da.')], [['Zur Karte', schliesse, 'haupt']]);
 }
 
@@ -260,23 +308,30 @@ function tippZeichnung(p, nah) {
 
 // ---- Fahren ----
 const zurKarte = () => { ort = 'karte'; document.body.classList.remove('daheim'); himmel(getComputedStyle(document.documentElement).getPropertyValue('--grund').trim()); };
-function losfahren(f = null) {
-  zurKarte(); audio(); schliesse(); hausStopp(); app.replaceChildren();
+/** Fragt, für wen gefahren wird. Ohne angelegte Landwirte und bei bekannter Fläche ist das klar. */
+function losfahren(f = null) { if (f) fahre(besitzer(f), f); else if (landwirte().length) landWahl('Für wen fährst du?', (l) => fahre(l)); else fahre(null); }
+function fahre(l, f = null) {
+  fuer = null; zurKarte(); audio(); schliesse(); hausStopp(); app.replaceChildren();
   if (stand() === 'default' && !speicher.lies('mitteilungGefragt', false)) { speicher.setze('mitteilungGefragt', true); erlaube(); }
   behalte();
-  const protokoll = new Protokoll({ art: 'fahrt', minuten: 60 });
+  const protokoll = new Protokoll({ art: 'fahrt', minuten: 60 }), gefragt = new Set();
   fahrt = new Fahrt({
-    karte, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), feld: null, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
+    karte, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), feld: null, landwirt: l, beiFeld: (x) => { const b = besitzer(x), id = b?.id ?? null; if (id === (fahrt.landwirt?.id ?? null) || gefragt.has(id)) return; gefragt.add(id); frageLandwirt(x, b); }, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
     beiVorschlag: (v) => { ton.gut(); frage(`Neue Fläche: ${ART[v.art]}, ${hektar(flaeche(v.ring))}`, 'Du fährst gerade auf einem Feld, das noch nicht eingetragen ist.', [v.ring]); },
     beiRunde: (ring) => { ton.gut(); frage(`Runde geschlossen: ${hektar(flaeche(ring))}`, 'Du hast eine Fläche umfahren, die noch nicht eingetragen ist.', [ring]); },
   });
   if (f) melde(`Fahr los. „${f.name}“ wird erkannt, sobald du drauf bist.`);
 }
+/** Auf der Fläche eines anderen gelandet: Vielleicht war vor der Fahrt das falsche Profil gewählt. Verschwindet von selbst, falls man nur drüberfährt. */
+function frageLandwirt(f, l) {
+  const box = el('div.frage', { role: 'alertdialog', 'aria-label': 'Falscher Landwirt?' }, el('div', el('b', `„${f.name}“ gehört zu ${hofName(l)}`), el('span', `Du fährst gerade für ${hofName(fahrt.landwirt)}. Soll die Fahrt umgestellt werden?`)), el('div.reihe', knopf('So lassen', () => box.remove(), 'glas'), knopf(`Für ${hofName(l)}`, () => { box.remove(); fahrt?.setzeLandwirt(l); melde(`Du fährst jetzt für ${hofName(l)}`); }, 'haupt')));
+  app.querySelector('.frage')?.remove(); app.querySelector('.fahrt')?.append(box); setTimeout(() => box.remove(), 20_000);
+}
 /** Kleine Frage während der Fahrt. Ein Tipp trägt die Fläche ein, umbenennen geht später in Ruhe. */
 function frage(titel, text, teile) {
-  const name = nameFuer(teile[0]);
-  const karteUnten = el('div.frage', { role: 'alertdialog', 'aria-label': titel }, el('div', el('b', titel), el('span', text)), el('div.reihe', knopf('Nein', () => karteUnten.remove(), 'glas'), knopf(`Als „${name}“ eintragen`, async () => {
-    const f = { id: neueId(), name, teile, am: Date.now() }; karteUnten.remove(); await setze('felder', f); fahrt?.setzeFeld(f); ton.gut(); melde(`„${name}“ ist eingetragen`);
+  const name = nameFuer(teile[0]), l = fahrt.landwirt;
+  const karteUnten = el('div.frage', { role: 'alertdialog', 'aria-label': titel }, el('div', el('b', titel), el('span', l ? `${text} Sie kommt zu ${l.name}.` : text)), el('div.reihe', knopf('Nein', () => karteUnten.remove(), 'glas'), knopf(`Als „${name}“ eintragen`, async () => {
+    const f = { id: neueId(), name, landwirt: fahrt?.landwirt?.id ?? null, teile, am: Date.now() }; karteUnten.remove(); await setze('felder', f); fahrt?.setzeFeld(f); ton.gut(); melde(`„${name}“ ist eingetragen`);
   }, 'haupt')));
   app.querySelector('.frage')?.remove(); app.querySelector('.fahrt')?.append(karteUnten);
 }
@@ -290,8 +345,9 @@ function bilanz(b) {
     zeige('Test beendet', el('p', test.length ? `Teststeine auf der Karte: ${test.length}. Sie erscheinen nur im Küchentest, nie bei einer echten Fahrt.` : 'Es liegen keine Teststeine.'), [['Nochmal', () => kuechenBlatt(b.feld), 'haupt'], ...(test.length ? [['Teststeine löschen', async () => { await entferne('steine', ...test.map((s) => s.id)); schliesse(); melde('Teststeine gelöscht'); }]] : []), klage, ['Fertig', schliesse]]);
     return;
   }
-  const f = b.feld && bestand.felder.find((x) => x.id === b.feld.id);
-  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), 'gemäht, grob'), wert(String(b.steine), 'neu gemerkt'), wert(`${min} min`, 'Dauer')), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), klage]);
+  const f = b.feld && bestand.felder.find((x) => x.id === b.feld.id), gemerkt = bestand.fahrten.find((x) => x.id === b.id);
+  const anders = () => landWahl('Für wen war die Fahrt?', async (l) => { await setze('fahrten', { ...gemerkt, landwirt: l?.id ?? null }); schliesse(); bilanz({ ...b, landwirt: l }); }, b.landwirt?.id ?? null);
+  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), 'gemäht, grob'), wert(String(b.steine), 'neu gemerkt'), wert(`${min} min`, 'Dauer')), gemerkt && landwirte().length > 0 && el('div.zeile', `Gefahren für ${hofName(b.landwirt)}`, el('div.taten', knopf('Ändern', anders))), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), klage]);
 }
 
 // ---- „Hat nicht geklappt“ ----
@@ -316,7 +372,7 @@ const berichte = () => [...bestand.berichte].sort((a, b) => b.am - a.am);
 function kuechenWahl() {
   if (!bestand.felder.length) { zeige('Küchentest', [el('p', 'Such dir zuerst eine Fläche aus: auf der Karte auf ein Feld tippen und eintragen, oder selbst einzeichnen.'), el('p.matt', 'Danach kannst du dort Steine setzen und in der Küche darauf zugehen.')], [['Zur Karte', schliesse, 'haupt']]); return; }
   if (bestand.felder.length === 1) return kuechenBlatt(bestand.felder[0]);
-  zeige('Küchentest: auf welcher Fläche?', el('div.liste', bestand.felder.map((f) => knopf([el('b', f.name), el('span', hektar(qmVon(f)))], () => kuechenBlatt(f)))));
+  zeige('Küchentest: auf welcher Fläche?', el('div.liste', bestand.felder.map((f) => knopf([el('b', f.name), el('span', [besitzer(f)?.name, hektar(qmVon(f))].filter(Boolean).join(' · '))], () => kuechenBlatt(f)))));
 }
 function kuechenBlatt(f) {
   const stufen = el('div.wahl', { role: 'group', 'aria-label': 'Meter je Schritt' }, [2, 3.5, 6].map((m) => { const k = knopf(`${String(m).replace('.', ',')} m`, () => { stelle('schritt', m); for (const x of stufen.children) x.setAttribute('aria-pressed', x === k); }, '', { 'aria-pressed': werte.schritt === m }); return k; }));
@@ -343,8 +399,8 @@ function austauschBlatt() {
   const steine = echteSteine().length, felder = bestand.felder.length, leer = !steine && !felder && !bestand.geraeumt.length;
   const datei = el('input', { type: 'file', accept: '.txt,.json,text/plain,application/json', hidden: true, 'aria-label': 'Datei mit Steinen', onchange: async () => { const f = datei.files[0]; if (f) empfange(await f.text()); } });
   zeige('Steine teilen', [
-    el('p', 'Schick deine Steine, alle anderen Hindernisse, eigene Kategorien und Flächen als Datei an ein anderes Handy, zum Beispiel über WhatsApp oder Mail. Dort werden sie mit den vorhandenen zusammengeführt, nichts wird doppelt.'),
-    !leer && el('p.matt', `Bereit zum Senden: ${anzahl(steine)} und ${felder} ${felder === 1 ? 'Fläche' : 'Flächen'}. Fahrten und Profil bleiben hier, nur dein Vorname geht mit.`),
+    el('p', 'Schick deine Steine, alle anderen Hindernisse, eigene Kategorien, Flächen und Landwirte als Datei an ein anderes Handy, zum Beispiel über WhatsApp oder Mail. Dort werden sie mit den vorhandenen zusammengeführt, nichts wird doppelt.'),
+    !leer && el('p.matt', `Bereit zum Senden: ${anzahl(steine)} und ${felder} ${felder === 1 ? 'Fläche' : 'Flächen'}. Fahrten und Profil bleiben hier, nur dein Vorname geht mit.${landwirte().length ? ' Die Datei enthält die Flächen aller Landwirte mit Namen, aber nicht deine Notizen zu ihnen.' : ''}`),
     el('h3', 'Auf dem anderen Handy'),
     el('ol', el('li', 'Datei speichern, in WhatsApp über „Teilen“ und dann „In Dateien sichern“ (iPhone) oder in die Downloads (Android).'), el('li', 'Hier auf „Datei einlesen“ tippen und sie auswählen.')),
     el('p.matt', 'Beide Handys sollten die neueste Version haben. Ältere zeigen jedes Hindernis als Stein.'),
@@ -416,7 +472,7 @@ function einstellungen() {
   const thema = el('div.wahl', { role: 'group', 'aria-label': 'Darstellung' }, [['auto', 'Wie Handy'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([w, t]) => knopf(t, () => { stelle('thema', w); faerbe(); for (const x of thema.children) x.setAttribute('aria-pressed', x.textContent === t); }, '', { 'aria-pressed': werte.thema === w })));
   const datei = el('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', hidden: true, onchange: async () => { try { const text = await datei.files[0].text(); if (/^\s*\{[^[]*"typ":"austausch"/.test(text)) return empfange(text); const d = await spieleEin(text); if (d.profil) { profil = sauberesProfil(d.profil); speicher.setze('profil', profil); } schliesse(); ansicht(); karte.zeige(alles()); melde(`Eingelesen: ${d.felder.length} Flächen, ${anzahl(d.steine.length)}`); } catch (e) { melde(e instanceof SyntaxError ? 'Das ist keine Ackerlotse-Sicherung.' : e.message, 5000); } } });
   zeige('Einstellungen', [
-    knopf('Name, Hof und Pferd', profilBlatt),
+    knopf('Name, Hof und Pferd', profilBlatt), knopf('Landwirte', landwirteBlatt),
     el('h3', 'Mähwerk und Warnung'), zahl('Arbeitsbreite', 'breite', 1, 12, .5, 'm'), zahl('Mähwerk vor dem Handy', 'versatz', -10, 10, .5, 'm'), el('p.matt', 'Minus heißt: Das Mähwerk hängt hinten.'), zahl('Warnen ab', 'abstand', 10, 80, 5, 'm'), el('p.matt', 'Bei schneller Fahrt warnt die App früher, mindestens 6 Sekunden vorher.'),
     schalter('Töne', 'ton'), schalter('Ansage mit Stimme', 'sprache', () => { if (!werte.sprache) window.speechSynthesis?.cancel(); }),
     el('h3', 'Hindernisse'), knopf('Eigene Kategorien', kategorienBlatt),
@@ -428,7 +484,7 @@ function einstellungen() {
     el('h3', 'Wünsche und Feedback'), knopf(bestand.wuensche.length ? `Wünsche und Feedback (${bestand.wuensche.length})` : 'Etwas wünschen oder Feedback geben', wuenscheBlatt),
     el('h3', 'Fehlerberichte'), bestand.berichte.length ? el('div.liste', berichte().map(berichtZeile)) : el('p.matt', 'Noch keine. Tippe beim Fahren oder im Küchentest auf „Hat nicht geklappt“, dann hält die App die Messdaten zum Teilen fest.'),
     el('h3', 'Daten'), el('div.taten', knopf('Alles sichern', sichere), knopf('Sicherung einlesen', () => datei.click())), datei,
-    el('p.matt', 'Flächen, Steine und Fahrten liegen nur auf diesem Gerät. Beim Luftbild sieht der Kartendienst des Landes, welchen Ausschnitt du lädst.'),
+    el('p.matt', 'Flächen, Steine, Landwirte und Fahrten liegen nur auf diesem Gerät. Beim Luftbild sieht der Kartendienst des Landes, welchen Ausschnitt du lädst.'),
     el('h3', 'Quellen'), el('p.matt', 'Karte: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Feldgrenzen: Fields of The World 2025, Taylor Geospatial und Microsoft (CC BY 4.0), bearbeitet. Luftbild: © GeoBasis-DE / LVermGeoRP, dl-de/by-2-0.'),
   ], [['Fertig', schliesse, 'haupt']]);
 }
@@ -472,7 +528,7 @@ beiFehler(() => melde('Speichern hat nicht geklappt. Ist der Gerätespeicher vol
 const [daten, land] = await Promise.allSettled([ladeAlles(), Gebiet.lade()]);
 gebiet = land.value ?? null;
 karte = new Karte(document.getElementById('karte'), gebiet);
-Object.assign(karte, { beiTipp: tipp, beiZug: zieheEcke, beiBewegung: () => { folge = false; }, beiLuftFehler: () => { stelle('luftbild', false); karte.luftbild = false; if (navigator.onLine) melde('Das Luftbild ist gerade nicht erreichbar. Du siehst wieder die gezeichnete Karte.', 5000); if (!fahrt && !zeichnung && !modus && !blatt.firstChild) haus(); else if (!fahrt) karte.neu(); } });
+Object.assign(karte, { wem, beiTipp: tipp, beiZug: zieheEcke, beiBewegung: () => { folge = false; }, beiLuftFehler: () => { stelle('luftbild', false); karte.luftbild = false; if (navigator.onLine) melde('Das Luftbild ist gerade nicht erreichbar. Du siehst wieder die gezeichnete Karte.', 5000); if (!fahrt && !zeichnung && !modus && !blatt.firstChild) haus(); else if (!fahrt) karte.neu(); } });
 faerbe(); start(); karte.zeige(alles(), [80, 20, 240, 20], 2);
 if (gebiet && !bestand.felder.length) { karte.s = Math.max(karte.s, innerHeight / (gebiet.rahmen[3] - gebiet.rahmen[1])); karte.mitte = [2500, -100]; } // hochkant bildfüllend statt als schmaler Streifen
 document.fonts?.ready.then(() => { if (ort === 'start' && !fahrt) start(); else karte.neu(); });

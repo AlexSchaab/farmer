@@ -14,11 +14,12 @@ const REAKTION = 1; // s: So lange braucht man vom Rumms bis zum Tipp
 /**
  * quelle: Ortung mit lage() und stopp(). test: null, 'schritte' oder 'lenken'.
  * protokoll: schreibt mit, was passiert. beiFehlschlag(): „Hat nicht geklappt“ angetippt
- * beiVorschlag(v), beiRunde(ring): neue Fläche erkannt. beiEnde(bilanz)
+ * landwirt: Landwirt, für den gefahren wird, null für den eigenen Hof. Gewarnt wird immer vor allem, egal wem die Fläche gehört.
+ * beiFeld(feld): auf eine eingetragene Fläche gefahren. beiVorschlag(v), beiRunde(ring): neue Fläche erkannt. beiEnde(bilanz)
  */
 export class Fahrt {
-  constructor({ karte, quelle, test = null, feld = null, vorschlag, beiVorschlag, beiRunde, beiEnde, protokoll, beiFehlschlag }) {
-    Object.assign(this, { karte, quelle, test, feld, beiEnde, beiVorschlag, beiRunde, protokoll, beiFehlschlag });
+  constructor({ karte, quelle, test = null, feld = null, landwirt = null, vorschlag, beiFeld, beiVorschlag, beiRunde, beiEnde, protokoll, beiFehlschlag }) {
+    Object.assign(this, { karte, quelle, test, feld, landwirt, beiFeld, beiEnde, beiVorschlag, beiRunde, protokoll, beiFehlschlag });
     this.warner = new Warner(); this.weg = []; this.meter = 0; this.gemerkt = 0; this.lupe = 1; this.strecke = null; this.warnung = null; this.letzteSprache = 0;
     this.id = neueId(); this.start = Date.now(); this.gesichert = Date.now();
     this.erkennung = new Erkennung({ felder: () => bestand.felder, vorschlag, breite: werte.breite });
@@ -133,12 +134,13 @@ export class Fahrt {
   }
   erkenne(p, genau) {
     const e = this.erkennung.punkt(p, genau); if (!e) return;
-    if (e.art === 'feld') { this.feld = e.feld; ton.gut(); melde(`Du bist auf „${e.feld.name}“`); }
+    if (e.art === 'feld') { this.feld = e.feld; ton.gut(); melde(`Du bist auf „${e.feld.name}“`); this.beiFeld?.(e.feld); }
     else if (e.art === 'raus') this.feld = null;
     else if (e.art === 'vorschlag') this.beiVorschlag(e.vorschlag); else this.beiRunde(e.ring);
   }
+  setzeLandwirt(l) { this.landwirt = l; if (bestand.fahrten.some((f) => f.id === this.id)) this.sichere(); }
   setzeFeld(f) { this.feld = this.erkennung.feld = f; this.erkennung.leer(); }
-  sichere() { this.gesichert = Date.now(); if (this.meter < 30) return; setze('fahrten', { id: this.id, start: this.start, ende: Date.now(), feld: this.feld?.id ?? null, meter: Math.round(this.meter), breite: werte.breite, weg: this.weg.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]) }); }
+  sichere() { this.gesichert = Date.now(); if (this.meter < 30) return; setze('fahrten', { id: this.id, start: this.start, ende: Date.now(), feld: (this.zuletztAuf = this.feld?.id ?? this.zuletztAuf ?? null), landwirt: this.landwirt?.id ?? null, meter: Math.round(this.meter), breite: werte.breite, weg: this.weg.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]) }); }
 
   zeigeWarnung(w) {
     const n = w?.naechster;
@@ -163,7 +165,7 @@ export class Fahrt {
     const titel = this.test ? 'Küchentest' : this.feld?.name ?? 'Unbekannte Fläche';
     const g = this.quelle.grob, zustand = this.test ? (this.test === 'schritte' ? `${this.quelle.schritte} Schritte` : 'Virtueller Schlepper') : this.ohneOrt ? (g ? `GPS noch ungenau, ±${Math.round(g)} m` : 'Warte auf GPS …') : `GPS ±${Math.max(1, Math.round(l.genau))} m`;
     const art = this.test ? 'gut' : this.ohneOrt ? 'schlecht' : l.genau <= 5 ? 'gut' : l.genau <= 12 ? 'mittel' : 'schlecht';
-    const neu = [titel, zustand, art].join('|'); if (neu !== this.kopfAlt) { this.kopfAlt = neu; this.kopf.replaceChildren(el('b', titel), el(`span.gps.${art}`, zustand)); }
+    const wem = this.landwirt?.name, neu = [titel, zustand, art, wem].join('|'); if (neu !== this.kopfAlt) { this.kopfAlt = neu; this.kopf.replaceChildren(el('b', titel), ...(wem ? [el('span.fuer', `für ${wem}`)] : []), el(`span.gps.${art}`, zustand)); }
     const wert = (z, t) => el('span', el('b', z), t);
     const z = [((l?.tempo ?? 0) * 3.6).toFixed(1).replace('.', ','), hektar(this.meter * this.werte.breite), String(this.gemerkt)].join('|');
     if (z !== this.zahlenAlt) { this.zahlenAlt = z; const [a, b, c] = z.split('|'); this.zahlen.replaceChildren(wert(a, 'km/h'), wert(b, 'gemäht'), wert(c, 'gemerkt')); }
@@ -192,6 +194,6 @@ export class Fahrt {
     this.aus = true; clearInterval(this.takt); cancelAnimationFrame(this.bild); this.quelle.stopp(); wachBleiben(false);
     if (!this.test) { this.sichere(); if (this.feld) setze('felder', { ...bestand.felder.find((f) => f.id === this.feld.id) ?? this.feld, zuletzt: Date.now() }); }
     const k = this.karte; k.gesperrt = false; k.kipp = false; k.kurs = 0; k.anker = [.5, .5];
-    this.beiEnde({ meter: this.meter, qm: this.meter * this.werte.breite, dauer: Date.now() - this.start, steine: this.gemerkt, test: this.test, feld: this.feld, ort: this.blick, protokoll: this.protokoll });
+    this.beiEnde({ id: this.id, landwirt: this.landwirt, meter: this.meter, qm: this.meter * this.werte.breite, dauer: Date.now() - this.start, steine: this.gemerkt, test: this.test, feld: this.feld, ort: this.blick, protokoll: this.protokoll });
   }
 }

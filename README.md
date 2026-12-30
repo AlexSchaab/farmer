@@ -14,6 +14,8 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 
 **Kategorien:** Die Vorauswahl steht in `js/arten.js`, eigene liegen in `kategorien`. Jeder Punkt trägt seine Kategorie in `kat`, ohne Angabe ist es ein Stein. Kennungen der Vorauswahl nie ändern, sie stehen in gespeicherten Punkten. Gelöschte eigene Kategorien bleiben mit `weg` erhalten, damit alte Punkte ihren Namen behalten.
 
+**Landwirte:** Kollegen, für die man fährt, liegen in `landwirte` (`js/landwirte.js`). Eine Fläche gehört über `landwirt` zu einem davon, `null` oder ohne Angabe zum eigenen Hof. Hindernisse haben keine eigene Zuordnung, es zählt die Fläche, auf der sie liegen. Vor der Fahrt wählt man das Profil, die Fahrt merkt es sich ebenfalls als `landwirt`. Gewarnt wird immer vor allen Hindernissen, egal welches Profil gewählt ist. Beim Teilen gehen Name und Farbe mit, die Notiz nicht. Version 9 und älter kennt keine Landwirte und lässt die Angabe weg, hier bleibt sie dann erhalten.
+
 **Fehlerbericht:** „Hat nicht geklappt“ hält die Messwerte fest (`js/protokoll.js`), teilen geht sofort oder später unter Einstellungen. `node werkstatt/bericht.mjs datei.txt` fasst die Datei zusammen und spielt einen Küchentest mit dem aktuellen Rechenweg nach. Berichte einer echten Fahrt enthalten Standorte und gehören nicht in dieses öffentliche Repository, auch nicht in Issues.
 
 **Wünsche und Feedback:** Die Startseite und die Einstellungen führen zu „Was wünschst du dir?“ (`js/wuensche.js`). Einträge liegen in `wuensche`, sind Teil der Sicherung und gehen als lesbarer Text über das Teilen-Menü raus, einzeln oder gesammelt. Einen festen Empfänger gibt es nicht, weil App und Repository öffentlich sind.
@@ -34,8 +36,9 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/warner.js`: Welche Steine liegen in der Spur des Mähwerks? Warnt ab der eingestellten Entfernung, mindestens 6 Sekunden vorher
 - `js/erkennung.js`: erkennt eingetragene Flächen, Felder aus der Karte und selbst umfahrene Runden
 - `js/schritte.js`: Küchentest, `js/karte.js`: zeichnet die Karte, `js/geo.js`: Geometrie in Metern
-- `js/db.js`: IndexedDB mit `felder`, `steine`, `fahrten`, `geraeumt`, `kategorien`, `wuensche`, `berichte`, dazu Sicherung als Datei
+- `js/db.js`: IndexedDB mit `felder`, `steine`, `fahrten`, `geraeumt`, `kategorien`, `landwirte`, `wuensche`, `berichte`, dazu Sicherung als Datei
 - `js/wuensche.js`: Wünsche und Feedback als Text
+- `js/landwirte.js`: Landwirte und wem welche Fläche gehört
 - `js/arten.js`: Kategorien, `js/artwahl.js`: Zeichen, Kacheln und Farbwahl dazu
 - `js/mitteilung.js`, `js/update.js`, `sw.js`, `stempel.mjs`: Mitteilungen, Offline-Betrieb, Updates
 - `js/austausch.js`: Steine und Flächen packen, prüfen, zusammenführen, `js/datei.js`: Teilen-Menü oder Download

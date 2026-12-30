@@ -32,7 +32,7 @@ export const eigene = () => bestand.kategorien.filter((k) => !k.weg).sort((a, b)
 /** Was zur Auswahl steht: Stein, dann die eigenen, dann die Vorauswahl */
 export const auswahl = () => [FEST.get('stein'), ...eigene().map(ausEigener), ...VORAUSWAHL.slice(1)];
 
-const gleich = (t) => t.trim().toLowerCase().normalize('NFC').replace(/\s+/g, ' ');
+export const gleich = (t) => t.trim().toLowerCase().normalize('NFC').replace(/\s+/g, ' ');
 /**
  * Neue oder geänderte eigene Kategorie. Wirft mit verständlichem Text, wenn der Name fehlt oder vergeben ist.
  * Die Kennung kommt aus dem Namen: Legen zwei Leute dieselbe an, ist es nach dem Teilen eine. Beim Umbenennen bleibt sie.
