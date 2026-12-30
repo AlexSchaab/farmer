@@ -16,6 +16,8 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 
 **Fehlerbericht:** „Hat nicht geklappt“ hält die Messwerte fest (`js/protokoll.js`), teilen geht sofort oder später unter Einstellungen. `node werkstatt/bericht.mjs datei.txt` fasst die Datei zusammen und spielt einen Küchentest mit dem aktuellen Rechenweg nach. Berichte einer echten Fahrt enthalten Standorte und gehören nicht in dieses öffentliche Repository, auch nicht in Issues.
 
+**Wünsche und Feedback:** Die Startseite und die Einstellungen führen zu „Was wünschst du dir?“ (`js/wuensche.js`). Einträge liegen in `wuensche`, sind Teil der Sicherung und gehen als lesbarer Text über das Teilen-Menü raus, einzeln oder gesammelt. Einen festen Empfänger gibt es nicht, weil App und Repository öffentlich sind.
+
 ## Neue Version veröffentlichen
 
 1. Ändern, dann in `js/neues.js` oben einen Eintrag für die neue Version schreiben. Die App zeigt ihn nach dem Update und unter „Was ist neu?“.
@@ -32,7 +34,8 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/warner.js`: Welche Steine liegen in der Spur des Mähwerks? Warnt ab der eingestellten Entfernung, mindestens 6 Sekunden vorher
 - `js/erkennung.js`: erkennt eingetragene Flächen, Felder aus der Karte und selbst umfahrene Runden
 - `js/schritte.js`: Küchentest, `js/karte.js`: zeichnet die Karte, `js/geo.js`: Geometrie in Metern
-- `js/db.js`: IndexedDB mit `felder`, `steine`, `fahrten`, `geraeumt`, `kategorien`, `berichte`, dazu Sicherung als Datei
+- `js/db.js`: IndexedDB mit `felder`, `steine`, `fahrten`, `geraeumt`, `kategorien`, `wuensche`, `berichte`, dazu Sicherung als Datei
+- `js/wuensche.js`: Wünsche und Feedback als Text
 - `js/arten.js`: Kategorien, `js/artwahl.js`: Zeichen, Kacheln und Farbwahl dazu
 - `js/mitteilung.js`, `js/update.js`, `sw.js`, `stempel.mjs`: Mitteilungen, Offline-Betrieb, Updates
 - `js/austausch.js`: Steine und Flächen packen, prüfen, zusammenführen, `js/datei.js`: Teilen-Menü oder Download

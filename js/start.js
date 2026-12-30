@@ -18,7 +18,7 @@ export function kopf(profil, { beiProfil, beiEinstellungen, zeichen }) {
   kopf2.himmel = oben; return kopf2;
 }
 
-/** modul: { name, satz, vorschau(canvas), quelle, zahlen: [[Wert, Text]], oeffne, haupt: [Text, Aktion], taten: [[Text, Aktion]], mehr: [Elemente] }, fuss: Element ganz unten */
+/** modul: { name, satz, vorschau(canvas), quelle, zahlen: [[Wert, Text]], oeffne, haupt: [Text, Aktion], taten: [[Text, Aktion]], mehr: [Elemente] }, fuss: Element oder Liste ganz unten */
 export function startseite(kopfteil, module, fuss) {
   return el('div.start', kopfteil, el('div.module', module.map((m) => {
     const bild = el('canvas', { 'aria-hidden': 'true' });
