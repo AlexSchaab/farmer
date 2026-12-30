@@ -1,6 +1,6 @@
 // Landwirte: Kollegen, für die man fährt. Jede Fläche gehört dem eigenen Hof oder einem Landwirt (`landwirt` an der Fläche).
 // Hindernisse gehören zu der Fläche, auf der sie liegen. So wandern sie mit, wenn eine Fläche den Landwirt wechselt.
-// `landwirt: null` heißt bewusst eigener Hof. Fehlt die Angabe, stammt die Fläche aus Version 9 oder älter und zählt auch zum eigenen Hof.
+// `landwirt: null` heißt bewusst eigener Hof. Fehlt die Angabe, stammt die Fläche aus Version 10 oder älter und zählt auch zum eigenen Hof.
 import { FARBEN, gleich } from './arten.js';
 import { bestand } from './db.js';
 

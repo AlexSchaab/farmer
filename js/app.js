@@ -7,6 +7,8 @@ import { behalte, beiFehler, bestand, entferne, ladeAlles, neueId, setze, sicher
 import { Fahrt } from './fahrt.js';
 import { flaeche, hektar, inFlaeche, innenpunkt, kasten, vereinfacheRing, weite, zurStrecke } from './geo.js';
 import { Gebiet, Karte } from './karte.js';
+import { aktiveMasse, aktivesGeraet, geprueft, geraeteBlatt, maschinen, richteEin, uebernimmMaschinen } from './geraetblatt.js';
+import { meter } from './geraete.js';
 import { jahr, sauberesProfil } from './hof.js';
 import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon, freieFarbe, landFarbe, landwirt, landwirte } from './landwirte.js';
 import { audio, el, knopf, melde, speicher, stelle, ton, werte } from './kern.js';
@@ -82,14 +84,17 @@ function landBlatt(l) {
   zeige(hofName(l), [
     el('div.kacheln', wert(String(felder.length), felder.length === 1 ? 'Fläche' : 'Flächen'), wert(hektar(felder.reduce((s, f) => s + qmVon(f), 0)), 'zusammen'), wert(String(n), n === 1 ? 'Hindernis' : 'Hindernisse')),
     l?.notiz && el('p.notiz', l.notiz),
-    felder.length > 0 && [el('h3', 'Flächen'), el('div.liste', felder.map((f) => feldZeile(f, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); })))],
-    alle.length > 0 && [el('h3', 'Gefahren'), diesJahr.fahrten > 0 && el('p', `${j}: ${diesJahr.fahrten} ${diesJahr.fahrten === 1 ? 'Fahrt' : 'Fahrten'}, ${hektar(diesJahr.qm)} gemäht (grob), ${Math.max(1, Math.round(diesJahr.ms / 60_000))} min`),
-      el('ul', alle.slice(0, 5).map((f) => el('li', `${datum(f.start)}: ${bestand.felder.find((x) => x.id === f.feld)?.name ?? 'ohne Fläche'}, ${hektar(f.meter * f.breite)}`)))],
     el('div.taten', knopf('Fläche eintragen', () => { schliesse(); oeffneKarte(l); }), l ? knopf('Name, Farbe und Notiz', () => landAnlegen(l, landBlatt)) : knopf('Name und Hof ändern', profilBlatt)),
+    felder.length > 0 && [el('h3', 'Flächen'), el('div.liste', felder.map((f) => feldZeile(f, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); })))],
+    alle.length > 0 && [el('h3', 'Gefahren'), diesJahr.fahrten > 0 && el('p', `${j}: ${diesJahr.fahrten} ${diesJahr.fahrten === 1 ? 'Fahrt' : 'Fahrten'}, ${hektar(diesJahr.qm)} bearbeitet (grob), ${Math.max(1, Math.round(diesJahr.ms / 60_000))} min`),
+      el('ul', alle.slice(0, 5).map((f) => el('li', `${datum(f.start)}: ${bestand.felder.find((x) => x.id === f.feld)?.name ?? 'ohne Fläche'}, ${hektar(f.meter * f.breite)}${f.geraet ? `, ${f.geraet}` : ''}`)))],
   ], [[l ? `Für ${l.name} losfahren` : 'Losfahren', () => fahre(l), 'haupt']]);
 }
 function landwirteBlatt() { zeige('Landwirte', [landListe(landBlatt), !landwirte().length && el('p.matt', 'Leg Kollegen an, für die du fährst. Ihre Flächen und Hindernisse stehen dann unter ihrem Namen.')], [['Neuen Landwirt anlegen', () => landAnlegen(null, landBlatt), 'haupt']]); }
-const landTeil = () => landwirte().length ? el('section', el('h2', 'Landwirte'), landListe(landBlatt), el('div.taten', knopf('Neuen Landwirt anlegen', () => landAnlegen(null, landBlatt)))) : knopf([el('b', 'Du fährst auch für andere?'), el('span', 'Leg Landwirte an und ordne ihnen ihre Flächen zu.')], () => landAnlegen(null, landBlatt), 'wunschkarte');
+const landTeil = () => landwirte().length ? el('section', el('h2', 'Landwirte'), landListe(landBlatt), knopf('Neuen Landwirt anlegen', () => landAnlegen(null, landBlatt), 'neuer')) : knopf([el('b', 'Du fährst auch für andere?'), el('span', 'Leg Landwirte an und ordne ihnen ihre Flächen zu.')], () => landAnlegen(null, landBlatt), 'wunschkarte');
+
+const geraetText = () => `${aktivesGeraet().name}, ${meter(aktivesGeraet().breite)}`;
+richteEin({ zeige, schliesse, beiWechsel: () => { if (!fahrt && karte) ansicht(); } });
 
 // ---- Startseite ----
 const echteSteine = () => bestand.steine.filter((s) => !s.test);
@@ -102,7 +107,7 @@ function ackerlotse() {
     name: 'Ackerlotse', satz: felder.length ? 'Deine Steinkarte' : 'Tippe auf der Karte auf dein erstes Feld', quelle: '© OpenStreetMap-Mitwirkende',
     vorschau: (c) => karte.vorschau(c, felder.length ? alles() : [1000, -1600, 4000, 1400], felder, steine, felder.length ? 1.2 : 6),
     zahlen: felder.length ? [[String(felder.length), felder.length === 1 ? 'Fläche' : 'Flächen'], [hektar(felder.reduce((s, f) => s + qmVon(f), 0)), 'zusammen'], [String(steine.length), steine.length === 1 ? 'Hindernis' : 'Hindernisse']] : [],
-    oeffne: () => oeffneKarte(), haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', () => oeffneKarte()], ['Küchentest', kuechenWahl], ['Steine teilen', austauschBlatt]],
+    oeffne: () => oeffneKarte(), haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', () => oeffneKarte()], ['Küchentest', kuechenWahl], ['Steine teilen', austauschBlatt], [`Gerät: ${geraetText()}`, geraeteBlatt]],
     mehr: [landTeil(), felder.length > 0 && el('section', el('h2', landwirte().length ? 'Alle Flächen' : 'Deine Flächen'), el('div.flaechen', felder.map((f) => flaechenKarte(f, steine, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); }, wem(f, karte.dunkel))))), jahresBand(jahr(bestand.fahrten, j), j)],
   };
 }
@@ -132,7 +137,7 @@ function haus() {
   app.replaceChildren(el('div.haus',
     el('div.kopfleiste', knopf(bild('start'), start, 'rund', { 'aria-label': 'Zur Startseite' }), el('div.marke', el('b', fuer ? `Für ${fuer.name}` : 'Ackerlotse'), el('span', fuer ? 'Tippe auf der Karte auf die Fläche' : leer ? 'Tippe auf der Karte auf dein Feld' : `${bestand.felder.length} ${bestand.felder.length === 1 ? 'Fläche' : 'Flächen'}, ${anzahl(echteSteine().length)}`))),
     el('div.leiste', knopf(bild('ort'), findeMich, 'rund', { 'aria-label': 'Meinen Standort zeigen' }), knopf(bild('luft'), schalteLuft, `rund${werte.luftbild ? ' an' : ''}`, { 'aria-label': 'Luftbild', 'aria-pressed': werte.luftbild }), knopf(bild('mehr'), einstellungen, 'rund', { 'aria-label': 'Einstellungen' })),
-    el('div.fuss', el('div.reihe', knopf([bild('liste'), 'Flächen'], liste, 'glas'), knopf([bild('stift'), 'Selbst einzeichnen'], () => zeichneNeu(), 'glas')), knopf('Losfahren', () => losfahren(), 'haupt gross'), knopf('Küchentest', kuechenWahl, 'leise'))));
+    el('div.fuss', el('div.reihe', knopf([bild('liste'), 'Flächen'], liste, 'glas'), knopf([bild('stift'), 'Selbst einzeichnen'], () => zeichneNeu(), 'glas')), knopf([el('span', el('b', geraetText()), el('small', geprueft() ? 'Dein Gerät' : 'Maße bitte prüfen')), el('span', 'Wechseln')], geraeteBlatt, 'glas geraetknopf'), knopf('Losfahren', () => losfahren(), 'haupt gross'), knopf('Küchentest', kuechenWahl, 'leise'))));
   karte.gesperrt = false; karte.luftbild = werte.luftbild; karte.male = maleHaus; karte.neu();
 }
 function maleHaus() {
@@ -314,13 +319,13 @@ function fahre(l, f = null) {
   fuer = null; zurKarte(); audio(); schliesse(); hausStopp(); app.replaceChildren();
   if (stand() === 'default' && !speicher.lies('mitteilungGefragt', false)) { speicher.setze('mitteilungGefragt', true); erlaube(); }
   behalte();
-  const protokoll = new Protokoll({ art: 'fahrt', minuten: 60 }), gefragt = new Set();
+  const geraet = aktivesGeraet(), masse = aktiveMasse(), protokoll = new Protokoll({ art: 'fahrt', minuten: 60, masse: { ...masse, art: geraet.typ } }), gefragt = new Set();
   fahrt = new Fahrt({
-    karte, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), feld: null, landwirt: l, beiFeld: (x) => { const b = besitzer(x), id = b?.id ?? null; if (id === (fahrt.landwirt?.id ?? null) || gefragt.has(id)) return; gefragt.add(id); frageLandwirt(x, b); }, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
+    karte, geraet, masse, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), feld: null, landwirt: l, beiFeld: (x) => { const b = besitzer(x), id = b?.id ?? null; if (id === (fahrt.landwirt?.id ?? null) || gefragt.has(id)) return; gefragt.add(id); frageLandwirt(x, b); }, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
     beiVorschlag: (v) => { ton.gut(); frage(`Neue Fläche: ${ART[v.art]}, ${hektar(flaeche(v.ring))}`, 'Du fährst gerade auf einem Feld, das noch nicht eingetragen ist.', [v.ring]); },
     beiRunde: (ring) => { ton.gut(); frage(`Runde geschlossen: ${hektar(flaeche(ring))}`, 'Du hast eine Fläche umfahren, die noch nicht eingetragen ist.', [ring]); },
   });
-  if (f) melde(`Fahr los. „${f.name}“ wird erkannt, sobald du drauf bist.`);
+  melde(`${geraetText()}. ${geprueft() ? '' : 'Die Maße sind noch nicht nachgemessen. '}${f ? `„${f.name}“ wird erkannt, sobald du drauf bist.` : 'Gute Fahrt!'}`, 5000);
 }
 /** Auf der Fläche eines anderen gelandet: Vielleicht war vor der Fahrt das falsche Profil gewählt. Verschwindet von selbst, falls man nur drüberfährt. */
 function frageLandwirt(f, l) {
@@ -347,7 +352,7 @@ function bilanz(b) {
   }
   const f = b.feld && bestand.felder.find((x) => x.id === b.feld.id), gemerkt = bestand.fahrten.find((x) => x.id === b.id);
   const anders = () => landWahl('Für wen war die Fahrt?', async (l) => { await setze('fahrten', { ...gemerkt, landwirt: l?.id ?? null }); schliesse(); bilanz({ ...b, landwirt: l }); }, b.landwirt?.id ?? null);
-  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), 'gemäht, grob'), wert(String(b.steine), 'neu gemerkt'), wert(`${min} min`, 'Dauer')), gemerkt && landwirte().length > 0 && el('div.zeile', `Gefahren für ${hofName(b.landwirt)}`, el('div.taten', knopf('Ändern', anders))), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), klage]);
+  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), `${b.getan}, grob`), wert(String(b.steine), 'neu gemerkt'), wert(`${min} min`, 'Dauer')), gemerkt && landwirte().length > 0 && el('div.zeile', `Gefahren für ${hofName(b.landwirt)}`, el('div.taten', knopf('Ändern', anders))), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), klage]);
 }
 
 // ---- „Hat nicht geklappt“ ----
@@ -470,10 +475,11 @@ function zahl(text, k, min, max, schritt, einheit) {
 function einstellungen() {
   const such = knopf('Nach neuer Version suchen', async () => { such.disabled = true; such.textContent = 'Suche läuft …'; const r = await updates?.suche() ?? 'ohne'; such.textContent = { neu: 'Neue Version wird geladen', aktuell: 'Du hast die neueste Version', offline: 'Gerade kein Internet', ohne: 'Hier nicht möglich' }[r]; });
   const thema = el('div.wahl', { role: 'group', 'aria-label': 'Darstellung' }, [['auto', 'Wie Handy'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([w, t]) => knopf(t, () => { stelle('thema', w); faerbe(); for (const x of thema.children) x.setAttribute('aria-pressed', x.textContent === t); }, '', { 'aria-pressed': werte.thema === w })));
-  const datei = el('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', hidden: true, onchange: async () => { try { const text = await datei.files[0].text(); if (/^\s*\{[^[]*"typ":"austausch"/.test(text)) return empfange(text); const d = await spieleEin(text); if (d.profil) { profil = sauberesProfil(d.profil); speicher.setze('profil', profil); } schliesse(); ansicht(); karte.zeige(alles()); melde(`Eingelesen: ${d.felder.length} Flächen, ${anzahl(d.steine.length)}`); } catch (e) { melde(e instanceof SyntaxError ? 'Das ist keine Ackerlotse-Sicherung.' : e.message, 5000); } } });
+  const datei = el('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', hidden: true, onchange: async () => { try { const text = await datei.files[0].text(); if (/^\s*\{[^[]*"typ":"austausch"/.test(text)) return empfange(text); const d = await spieleEin(text); if (d.profil) { profil = sauberesProfil(d.profil); speicher.setze('profil', profil); } uebernimmMaschinen(d.maschinen); schliesse(); ansicht(); karte.zeige(alles()); melde(`Eingelesen: ${d.felder.length} Flächen, ${anzahl(d.steine.length)}`); } catch (e) { melde(e instanceof SyntaxError ? 'Das ist keine Ackerlotse-Sicherung.' : e.message, 5000); } } });
   zeige('Einstellungen', [
     knopf('Name, Hof und Pferd', profilBlatt), knopf('Landwirte', landwirteBlatt),
-    el('h3', 'Mähwerk und Warnung'), zahl('Arbeitsbreite', 'breite', 1, 12, .5, 'm'), zahl('Mähwerk vor dem Handy', 'versatz', -10, 10, .5, 'm'), el('p.matt', 'Minus heißt: Das Mähwerk hängt hinten.'), zahl('Warnen ab', 'abstand', 10, 80, 5, 'm'), el('p.matt', 'Bei schneller Fahrt warnt die App früher, mindestens 6 Sekunden vorher.'),
+    el('h3', 'Traktor und Geräte'), el('div.liste', knopf([el('b', geraetText()), el('span', geprueft() ? 'Ändern' : 'Maße prüfen')], geraeteBlatt)), el('p.matt', 'Mit Breite und Abständen weiß die App, wo dein Gerät arbeitet, nicht nur wo dein Handy ist.'),
+    el('h3', 'Warnung'), zahl('Warnen ab', 'abstand', 10, 80, 5, 'm'), el('p.matt', 'Gemessen wird ab dem Gerät, nicht ab dem Handy. Bei schneller Fahrt warnt die App früher, mindestens 6 Sekunden vorher.'),
     schalter('Töne', 'ton'), schalter('Ansage mit Stimme', 'sprache', () => { if (!werte.sprache) window.speechSynthesis?.cancel(); }),
     el('h3', 'Hindernisse'), knopf('Eigene Kategorien', kategorienBlatt),
     el('h3', 'Mitteilungen'), mitteilungZeile(),
@@ -498,7 +504,7 @@ function mitteilungZeile() {
   neu(); return box;
 }
 async function sichere() {
-  const name = `ackerlotse-${new Date().toISOString().slice(0, 10)}.json`, f = new File([sicherung({ profil })], name, { type: 'application/json' });
+  const name = `ackerlotse-${new Date().toISOString().slice(0, 10)}.json`, f = new File([sicherung({ profil, maschinen: maschinen() })], name, { type: 'application/json' });
   try { if (navigator.canShare?.({ files: [f] }) && matchMedia('(pointer:coarse)').matches) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   const u = URL.createObjectURL(f), a = el('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10_000);
 }

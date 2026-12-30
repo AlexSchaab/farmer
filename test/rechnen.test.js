@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { drin, entpacke, flaeche, her, hin, innenpunkt, vereinfacheRing, weite, weiter } from '../js/geo.js';
 import { Filter } from '../js/ortung.js';
+import { GERAETE, GRUPPEN, geraetOrt, inWorten, liesMeter, masse, Nachlauf, neuesGeraet, sauber, TRAKTOR } from '../js/geraete.js';
+import { skizze } from '../js/skizze.js';
 import { Warner } from '../js/warner.js';
 import { Erkennung } from '../js/erkennung.js';
 import { blickrichtung, Koppler, Schrittzaehler } from '../js/schritte.js';
@@ -229,4 +231,32 @@ test('Austausch: Landwirte kommen ohne Notiz mit, die Zuordnung überlebt ein Ha
   assert.equal(von(a.felder[0], f(1, { geaendert: 9 })), k.id, 'alte Version ändert die Fläche'); assert.equal(von(f(1), a.felder[0]), k.id, 'war noch nicht zugeordnet');
   assert.equal(von(a.felder[0], f(1, { geaendert: 9, landwirt: null })), null, 'bewusst zurück zum eigenen Hof'); assert.equal(von(f(1, { landwirt: null }), a.felder[0]), null);
   assert.deepEqual(mische({ ...leer(), landwirte: [k] }, lies(packe({ ...leer(), landwirte: [{ ...k, name: 'Karl M.', notiz: 'x', geaendert: 9 }] }))).landwirte, [{ ...k, name: 'Karl M.', geaendert: 9 }], 'eigene Notiz bleibt');
+test('Geräte: Maße vom Handy aus, vorn, hinten, seitlich und zwischen den Achsen', () => {
+  const t = { vorn: 3, hinten: 1.5, breite: 2.4, handy: .4 }, g = (dazu) => ({ ...neuesGeraet('frontmaehwerk', 'g'), breite: 3, laenge: 1, seite: 0, ...dazu });
+  const ort = (x, kurs) => { const o = geraetOrt({ x: 100, y: 200, kurs }, masse(t, x)); return [o.x, o.y].map((v) => Math.round((v) * 100) / 100); };
+  assert.deepEqual(ort(g(), 0), [99.6, 204], 'Norden: 4 m voraus, 40 cm links vom Handy');
+  assert.deepEqual(ort(g(), Math.PI / 2), [104, 200.4], 'Osten: links ist Norden');
+  assert.deepEqual(ort(g({ lage: 'hinten', seite: 2.4 }), 0), [102, 197.5]); assert.deepEqual(ort(g({ lage: 'hinten', seite: 2.4 }), Math.PI), [98, 202.5]);
+  assert.equal(masse(t, g({ lage: 'mitte', laenge: .8 })).versatz, .8); assert.deepEqual(ort(g(), null), [100, 200], 'ohne Richtung beim Handy');
+  assert.equal(masse(t, neuesGeraet('duengerstreuer', 'd')).flaeche, 12); assert.equal(masse(t, neuesGeraet('duengerstreuer', 'd')).breite, 2.4);
+  assert.deepEqual(inWorten(masse(t, g())), { laengs: '4 m vor dem Handy', quer: 'von 1,9 m links bis 1,1 m rechts' });
+});
+test('Geräte: gezogen folgt der Kupplung, geradeaus wie starr, in der Kurve weiter innen', () => {
+  const t = { vorn: 3, hinten: 1.5, breite: 2.4, handy: 0 }, m = masse(t, { ...neuesGeraet('rundballen', 'r'), laenge: 4 }), n = new Nachlauf(); let l;
+  for (let y = 0; y < 30; y++) n.folge(l = { x: 0, y, kurs: 0 }, m);
+  let o = geraetOrt(l, m, n.knick); assert.ok(Math.abs(o.x) < 1e-6 && Math.abs(o.y - (29 - 5.5)) < 1e-6);
+  for (let i = 0; i <= 400; i++) { const w = i / 400 * Math.PI * 2; n.folge(l = { x: 8 - 8 * Math.cos(w), y: 29 + 8 * Math.sin(w), kurs: w }, m); }
+  o = geraetOrt(l, m, n.knick); const radius = weite([o.x, o.y], [8, 29]), soll = Math.sqrt(8 * 8 + 1.5 * 1.5 - 4 * 4); // Lehrbuch: r² = R² + Kupplung² - Deichsel²
+  assert.ok(Math.abs(radius - soll) < .05, `${radius} statt ${soll}`);
+});
+test('Geräte: jede Art ist vollständig, Gespeichertes wird geprüft, alte Einstellung bleibt am selben Ort', () => {
+  assert.equal(new Set(GERAETE.map((g) => g.id)).size, GERAETE.length);
+  for (const a of GERAETE) { assert.ok(GRUPPEN[a.gruppe] && a.name && a.auch && /^(zu|zur|zum) /.test(a.punkt), a.id); const g = { ...neuesGeraet(a.id, 'x'), name: a.name }; assert.deepEqual(sauber({ traktor: TRAKTOR, geraete: [g], aktiv: 'x' }).geraete, [g], a.id); for (const was of ['geraet', 'alles', 'traktor']) assert.ok(!/NaN|undefined|Infinity/.test(skizze(TRAKTOR, g, was)), a.id); }
+  for (const versatz of [3, 0, .5, -2.5, -.5, 7.5]) { const m = sauber(null, { breite: 4.5, versatz }), x = masse(m.traktor, m.geraete[0]); assert.deepEqual([x.versatz, x.seite, x.breite], [versatz, 0, 4.5]); assert.ok(!m.geraete[0].gemessen); }
+  const b = sauber({ traktor: { vorn: 'x', breite: 99 }, geraete: [{ id: 'a', typ: 'gibtsnicht', name: 5, breite: NaN, gezogen: 'ja' }, null], aktiv: 'weg' }); assert.deepEqual([b.traktor.vorn, b.traktor.breite, b.geraete.length, b.geraete[0].typ, b.geraete[0].gezogen, b.aktiv], [3, 4, 1, 'anderes', false, 'a']);
+  assert.deepEqual(['3,20', ' 3.2 m', '1e3', '', '3,2,1', '-1'].map(liesMeter), [3.2, 3.2, null, null, null, -1]);
+});
+test('Warnung: seitliches Gerät warnt nur in seiner Spur, Masten auch vor dem Traktor', () => {
+  const m = { ...masse({ vorn: 3, hinten: 1.5, breite: 2.4, handy: 0 }, { ...neuesGeraet('boeschung', 'b'), breite: 1.6, laenge: 1, seite: 4 }), abstand: 25, sekunden: 6 }, w = (x, y, kat) => new Warner().pruefe({ ...lage(0), genau: 0 }, [{ id: 'a', x, y, r: 1, kat }], m).naechster;
+  assert.equal(w(4, 10).weg, 11.5); assert.equal(w(0, 10), null, 'Stein unter dem Traktor trifft das Gerät nicht'); assert.equal(w(0, 10, 'mast').weg, 6, 'ab der Traktorfront'); assert.equal(w(0, 1, 'mast'), null); assert.ok(w(4, 0, 'mast'), 'am Traktor vorbei, das Gerät kommt noch');
 });

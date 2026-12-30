@@ -72,7 +72,7 @@ const finde = (m, x) => { for (const i of kennungen(x)) if (m.has(i)) return m.g
  * Stein: Der neuere Stand gewinnt. Geräumt gewinnt, außer der Stein wurde danach noch einmal getroffen.
  * Kategorie: Der neuere Stand gewinnt. Handys mit Version 6 oder älter lassen `kat` weg, dann zählt die Angabe, die es noch gibt.
  * Fläche: Bei gleicher Herkunft gewinnt die letzte Änderung, sonst behält jedes Gerät Namen und Grenze.
- * Landwirt einer Fläche: Handys mit Version 9 oder älter lassen `landwirt` weg, dann zählt die Angabe, die es noch gibt.
+ * Landwirt einer Fläche: Handys mit Version 10 oder älter lassen `landwirt` weg, dann zählt die Angabe, die es noch gibt.
  */
 export function mische(eigen, paket) {
   const weg = new Map(); for (const g of [...eigen.geraeumt, ...paket.geraeumt]) weg.set(g.id, Math.max(g.am, weg.get(g.id) ?? 0));

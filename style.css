@@ -143,6 +143,7 @@ h1{text-shadow:0 2px 18px rgba(6,20,30,.35);margin:0 0 8px;font-size:clamp(34px,
 .flaeche{flex:0 0 152px;display:grid;align-content:start;text-align:left;padding:12px 14px 14px;border-radius:20px}.flaeche svg{display:block;width:92px;height:92px;margin:0 auto 8px}
 .flaeche path{fill:color-mix(in srgb,var(--akzent) 22%,transparent);stroke:var(--akzent);stroke-width:2.4;stroke-linejoin:round}.flaeche circle{fill:var(--stein)}
 .flaeche .wem{color:var(--akzent);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.flaeche b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.flaeche small{font-size:13.5px;color:var(--matt)}
+.neuer{width:100%;min-height:48px;margin-top:8px;border-radius:14px;background:var(--glas2);font-weight:650}
 .modul .liste b,.kasten .liste b{overflow-wrap:anywhere}
 .jahr>div{display:flex;flex-wrap:wrap;gap:12px 26px}.jahr span{color:var(--matt);font-size:14px}.jahr b{display:block;color:var(--text);font-size:30px;font-weight:820;line-height:1.1;font-stretch:92%;white-space:nowrap}
 .eingabe{display:grid;gap:6px;font-weight:650}
@@ -159,6 +160,24 @@ h1{text-shadow:0 2px 18px rgba(6,20,30,.35);margin:0 0 8px;font-size:clamp(34px,
 .wunschzeile{flex:1}.wunschzeile b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:650;line-height:1.3}.wunschzeile small{font-size:13.5px;color:var(--matt)}
 textarea{width:100%;min-height:100px;border-radius:16px;border:2px solid var(--kante);background:var(--glas2);padding:12px 16px;font:inherit;color:inherit;resize:none;-webkit-user-select:text;user-select:text}textarea:focus{outline:0;border-color:var(--akzent)}
 
+/* Traktor und Geräte */
+.skizze{background:var(--glas2);border-radius:18px}.skizze svg{display:block;width:100%;height:auto;max-height:250px}
+.skizze.fest{position:sticky;top:0;z-index:1;background:color-mix(in srgb,var(--text) 9%,var(--grund))}
+.skizze .rad{fill:var(--matt);opacity:.75}.skizze .haube{fill:var(--gut);opacity:.8}.skizze .kabine{fill:color-mix(in srgb,var(--gut) 45%,var(--grund));stroke:var(--gut);stroke-width:1.5}
+.skizze .rumpf,.skizze .arm{fill:none;stroke:var(--matt);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.skizze .werk{fill:var(--stein)}.skizze .wurf{fill:var(--stein);opacity:.28}
+.skizze .handy{fill:#2f8dff;stroke:#fff;stroke-width:1.5}.skizze .mass{fill:none;stroke:var(--text);stroke-width:1.5}
+.marke-s circle{fill:var(--akzent)}.marke-s text{fill:var(--aufakzent);font-size:13px;font-weight:800;text-anchor:middle}
+.ergebnis{font-size:17px}.offen{padding:10px 14px;border-radius:14px;border:1.5px solid var(--mittel);font-size:15px}
+.massfelder{display:grid;gap:22px;margin-top:8px}.massfeld{display:grid;gap:8px;font-size:16px}.massfeld h3{display:flex;align-items:center;gap:10px;color:var(--text);font-size:18px;margin-top:8px}
+.massfeld h3 i{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--akzent);color:var(--aufakzent);font-style:normal;font-size:15px;font-weight:800}
+.massfeld .wahl button{flex:1 1 0;min-height:46px}
+.masszahl{display:grid;grid-template-columns:56px 1fr auto 56px;align-items:center;gap:10px}.masszahl button{height:56px;border-radius:16px;background:var(--glas2);font-size:26px}.masszahl input[type=text]{text-align:center;font-variant-numeric:tabular-nums}.masszahl input[aria-invalid=true]{border-color:var(--rot)}
+.fehl{color:var(--rot);font-size:15px;font-weight:650}
+.geraete{display:grid;gap:8px}.geraete>div{display:flex;border-radius:16px;background:var(--glas2);border:2px solid transparent}.geraete>[data-an=true]{border-color:var(--akzent)}
+.waehl{flex:1;display:grid;text-align:left;min-height:60px;padding:8px 6px 8px 16px;overflow-wrap:anywhere}.waehl span{font-size:14px;color:var(--matt)}.aendern{flex:none;padding:0 16px;font-weight:650;color:var(--akzent)}
+.arten-liste button{display:grid;gap:1px;justify-content:start}.arten-liste button span{text-align:left}
+.geraetknopf{justify-content:space-between;padding:7px 16px;text-align:left}.geraetknopf b,.geraetknopf small{display:block;line-height:1.25}.geraetknopf small{font-size:13px;color:var(--matt);font-weight:550}.geraetknopf>span:last-child{flex:none;font-size:15px;color:var(--akzent)}
+
 /* Quer, wie in der Halterung im Schlepper: Knöpfe rechts am Rand, die Fahrbahn links bleibt frei. */
 @media (orientation:landscape) and (max-height:620px){
   .fahrt .anzeige,.fahrt .alarm{max-width:min(56vw,560px)}
@@ -171,5 +190,6 @@ textarea{width:100%;min-height:100px;border-radius:16px;border:2px solid var(--k
   .fuss{margin:0;max-width:400px}.kasten{margin:0;max-width:460px;margin-left:12px}
   .leiste{grid-auto-flow:column}body:has(.fahrt) #hinweis{left:32%;top:calc(170px + var(--oben))}
 }
+@media (max-height:720px){.skizze.fest{position:static}}
 @media (max-width:360px){.inhalt>.wahl button{padding:0 6px;font-size:15px}.zahlen span:nth-child(2){display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
