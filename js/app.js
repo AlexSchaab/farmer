@@ -49,10 +49,15 @@ const anzahl = (n) => n === 1 ? '1 Hindernis' : `${n} Hindernisse`;
 const datum = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
 
 // ---- Blatt von unten ----
-function schliesse() { const z = blatt.zu; blatt.zu = null; blatt.replaceChildren(); blatt.className = ''; if (wahl) { wahl = null; karte?.neu(); } z?.(); }
-/** knoepfe: [[Text, Aktion, Klasse]]. offen: Karte bleibt bedienbar. */
+function schliesse() {
+  // Erst die Tastatur zu, dann das Blatt weg. Sonst kann das Handy die Seite verschoben stehen lassen.
+  if (blatt.contains(document.activeElement)) { document.activeElement.blur(); scrollTo(0, 0); }
+  const z = blatt.zu; blatt.zu = null; blatt.replaceChildren(); blatt.className = ''; if (wahl) { wahl = null; karte?.neu(); } z?.();
+}
+/** knoepfe: [[Text, Aktion, Klasse]]. offen: Karte bleibt bedienbar, gehört deshalb nur auf die Karte und nie auf die Startseite. */
 function zeige(titel, inhalt, knoepfe = [], { zu, offen = false } = {}) {
-  blatt.zu = zu ?? null; blatt.className = offen ? 'offen' : '';
+  if (offen && ort === 'start') return; // kam verspätet, die Karte ist schon zu
+  sichereZurueck(); blatt.zu = zu ?? null; blatt.className = offen ? 'kartenblatt' : '';
   const kasten2 = el('section.kasten', { role: 'dialog', 'aria-label': titel, tabindex: '-1' }, el('header', el('h2', titel), knopf('×', schliesse, 'schliessen', { 'aria-label': 'Schließen' })), el('div.inhalt', inhalt), knoepfe.length > 0 && el('footer', knoepfe.map(([t, a, k = '']) => knopf(t, a, k))));
   blatt.replaceChildren(...(offen ? [] : [el('div.decke', { onclick: schliesse })]), kasten2); kasten2.focus({ preventScroll: true });
   return kasten2;
@@ -143,6 +148,7 @@ function ackerlotse() {
   };
 }
 function start() {
+  if (ort !== 'start') { schliesse(); wahl = null; clearTimeout(gpsWeg); gpsWeg = null; document.getElementById('hinweis').className = ''; } // von der Karte bleibt nichts liegen
   fahrt = null; zeichnung = null; modus = null; fuer = null; ort = 'start'; folge = false; if (standortFrei) hausOrtung(); else hausStopp(); karte.male = null; document.body.classList.add('daheim');
   const oben = app.querySelector('.start')?.scrollTop ?? 0, k = hofKopf(), seite = startseite(k, [ackerlotse()], [wunschKarte(), knopf(`Version ${VERSION} · Was ist neu?`, () => neuesBlatt(), 'versionszeile')]);
   app.replaceChildren(seite); seite.scrollTop = oben; himmel(k.himmel); zeigeGewaehltes();
@@ -350,7 +356,7 @@ function tippZeichnung(p, nah) {
 }
 
 // ---- Fahren ----
-const zurKarte = () => { ort = 'karte'; document.body.classList.remove('daheim'); himmel(getComputedStyle(document.documentElement).getPropertyValue('--grund').trim()); };
+const zurKarte = () => { sichereZurueck(); ort = 'karte'; document.body.classList.remove('daheim'); himmel(getComputedStyle(document.documentElement).getPropertyValue('--grund').trim()); };
 /** Vor der Fahrt selbst ausgewählt: { feld: Kennung } oder { landwirt }. Sonst null, dann erkennt die App alles von selbst. */
 let vorwahl = null;
 const meinOrt = () => brauchbar(hausGps?.lage());
@@ -481,7 +487,7 @@ const berichte = () => [...bestand.berichte].sort((a, b) => b.am - a.am);
 
 // ---- Küchentest ----
 function kuechenWahl() {
-  if (!bestand.felder.length) { zeige('Küchentest', [el('p', 'Such dir zuerst eine Fläche aus: auf der Karte auf ein Feld tippen und eintragen, oder selbst einzeichnen.'), el('p.matt', 'Danach kannst du dort Steine setzen und in der Küche darauf zugehen.')], [['Zur Karte', schliesse, 'haupt']]); return; }
+  if (!bestand.felder.length) { zeige('Küchentest', [el('p', 'Such dir zuerst eine Fläche aus: auf der Karte auf ein Feld tippen und eintragen, oder selbst einzeichnen.'), el('p.matt', 'Danach kannst du dort Steine setzen und in der Küche darauf zugehen.')], [['Zur Karte', () => { schliesse(); if (ort !== 'karte') oeffneKarte(); }, 'haupt']]); return; }
   if (bestand.felder.length === 1) return kuechenBlatt(bestand.felder[0]);
   zeige('Küchentest: auf welcher Fläche?', el('div.liste', bestand.felder.map((f) => knopf([el('b', f.name), el('span', [besitzer(f)?.name, hektar(qmVon(f))].filter(Boolean).join(' · '))], () => kuechenBlatt(f)))));
 }
@@ -630,10 +636,14 @@ function faerbe() { const hell = werte.thema === 'hell' || (werte.thema === 'aut
 hellesHandy.addEventListener('change', faerbe);
 
 // ---- Zurück-Taste: schließt erst Offenes und beendet nie aus Versehen eine Fahrt ----
-history.pushState(null, '');
-addEventListener('popstate', () => {
+// Dafür liegt immer ein eigener Eintrag „lotse“ obenauf. Auf der leeren Startseite ist er nach „Zurück“ verbraucht,
+// deshalb legt ihn jedes Blatt und die Karte wieder an. Sonst ginge die App zu und das Blatt stünde beim nächsten Öffnen noch da.
+function sichereZurueck() { if (history.state !== 'lotse') history.pushState('lotse', ''); }
+sichereZurueck();
+addEventListener('popstate', (e) => {
+  if (e.state === 'lotse') return; // vorwärts gewischt
   if (blatt.firstChild) schliesse(); else if (fahrt?.schliesseWahl()) { /* nur die Auswahl zu */ } else if (fahrt) melde('Die Fahrt läuft noch. Zum Aufhören „Fahrt beenden“ antippen.'); else if (zeichnung || modus) haus(); else if (ort === 'karte') start(); else { history.back(); return; }
-  history.pushState(null, '');
+  sichereZurueck();
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && blatt.firstChild) schliesse(); });
 
