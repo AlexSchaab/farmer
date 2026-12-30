@@ -14,7 +14,7 @@ import { NEUES, seit } from './neues.js';
 import { gps } from './ortung.js';
 import { baueBericht, Protokoll, teileBericht } from './protokoll.js';
 import { lenkOrtung, schrittOrtung, sensorenErlaubt } from './schritte.js';
-import { fellWahl, flaechenKarte, jahresBand, kopf, startseite } from './start.js';
+import { flaechenKarte, jahresBand, kopf, startseite } from './start.js';
 import { teilen } from './teilen.js';
 import { wacheUpdates } from './update.js';
 import { VERSION } from './version.js';
@@ -68,16 +68,16 @@ function start() {
   app.replaceChildren(seite); seite.scrollTop = oben; himmel(k.himmel);
 }
 const himmel = (farbe) => { document.querySelector('meta[name=theme-color]').content = farbe; };
-function lichtWechsel() { const alt = app.querySelector('.hof'); if (!alt || document.hidden) return; const k = hofKopf(); alt.replaceWith(k); himmel(k.himmel); }
+function lichtWechsel() { const alt = app.querySelector('.hof'); if (!alt || document.hidden) return; const k = hofKopf(); if (alt.dataset.licht === k.dataset.licht) alt.querySelector('.gruss').replaceWith(k.querySelector('.gruss')); else { alt.replaceWith(k); himmel(k.himmel); } }
 setInterval(lichtWechsel, 60_000); document.addEventListener('visibilitychange', lichtWechsel);
 function oeffneKarte() { haus(); if (standortFrei) hausOrtung(); }
 const ansicht = () => ort === 'start' ? start() : haus();
 function profilBlatt() {
   const feld = (k, text, platz, max) => el('label.eingabe', text, el('input', { type: 'text', id: `profil-${k}`, value: profil[k], placeholder: platz, maxlength: max, autocomplete: 'off', enterkeyhint: 'done' }));
-  const felle = fellWahl(profil.fell || 'fuchs'), felder = [feld('name', 'Wie heißt du?', 'Vorname', 24), feld('hof', 'Wie heißt dein Hof?', 'Mein Hof', 32), feld('pferd', 'Wie heißt dein Pferd?', 'Name', 24)];
-  const fertig = () => { profil = sauberesProfil({ ...Object.fromEntries(['name', 'hof', 'pferd'].map((k, i) => [k, felder[i].querySelector('input').value])), fell: felle.wert }); speicher.setze('profil', profil); ton.gut(); schliesse(); ansicht(); };
+  const felder = [feld('name', 'Wie heißt du?', 'Vorname', 24), feld('hof', 'Wie heißt dein Hof?', 'Mein Hof', 32), feld('pferd', 'Wie heißt dein Pferd?', 'Name', 24)];
+  const fertig = () => { profil = sauberesProfil({ ...profil, ...Object.fromEntries(['name', 'hof', 'pferd'].map((k, i) => [k, felder[i].querySelector('input').value])) }); speicher.setze('profil', profil); ton.gut(); schliesse(); ansicht(); };
   for (const f of felder) f.addEventListener('keydown', (e) => { if (e.key === 'Enter') fertig(); });
-  zeige('Dein Hof, dein Pferd', [...felder, el('h3', 'Fellfarbe'), felle, el('p.matt', 'Das bleibt auf diesem Gerät.')], [['Speichern', fertig, 'haupt']]);
+  zeige('Dein Hof, dein Pferd', [...felder, el('p.matt', 'Das bleibt auf diesem Gerät.')], [['Speichern', fertig, 'haupt']]);
 }
 
 // ---- Karte des Ackerlotsen ----

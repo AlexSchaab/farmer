@@ -111,14 +111,23 @@ body:has(.marke.lang) #hinweis{top:calc(112px + var(--oben))}
 .daheim #karte,.daheim #quelle{visibility:hidden}
 .kopfleiste{position:absolute;display:flex;align-items:center;gap:10px;max-width:calc(100% - 92px)}.kopfleiste .rund{flex:none}.kopfleiste .marke{position:static;max-width:none}
 .start{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;touch-action:pan-y;background:var(--grund)}
-.hof{position:relative;height:clamp(430px,62dvh,600px);overflow:hidden;color:#fff}
-.szene svg{position:absolute}.land{inset:0;width:100%;height:100%}.pferd{right:-26px;bottom:-14px;height:min(70%,400px)}
-.ohr{transform-box:fill-box;transform-origin:50% 100%;animation:ohr 7s infinite}.ohr.vorn{animation-delay:.12s}@keyframes ohr{0%,90%,100%{transform:none}93%{transform:rotate(-9deg)}96%{transform:rotate(4deg)}}
-.auge{transform-box:fill-box;transform-origin:50% 50%;animation:auge 5.3s infinite}@keyframes auge{0%,95%,100%{transform:none}97.5%{transform:scaleY(.08)}}
-.hofzeile{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(12px + var(--oben)) calc(14px + var(--rechts)) 0 calc(20px + var(--links))}
+.hof{position:relative;height:clamp(430px,70dvh,660px);overflow:clip;color:#fff;container-type:size}
+/* Himmel und Schlepper laufen unten in die Seite aus, dadurch gibt es keine Bildkante. */
+.himmel,.vorn{position:absolute;inset:0;pointer-events:none;-webkit-mask:linear-gradient(#000 78%,transparent);mask:linear-gradient(#000 78%,transparent)}
+.himmel{background:var(--himmel)}.himmel svg{position:absolute;inset:0;width:100%;height:100%}
+.wolken{position:absolute;left:-12%;top:0;width:max(124%,560px);aspect-ratio:4/3;opacity:.8;-webkit-mask:url(bilder/wolken.webp) 0 0/100% 100%;mask:url(bilder/wolken.webp) 0 0/100% 100%;animation:wolken 90s ease-in-out infinite alternate}@keyframes wolken{to{transform:translateX(-9%)}}
+[data-licht=nacht] .wolken{opacity:.22}[data-licht=morgen] .wolken,[data-licht=abend] .wolken{opacity:.5}
+.schlepper{--w:min(100cqw,(100cqh - 175px)*1.2);position:absolute;right:0;width:var(--w);top:max(182px,100cqh - var(--w)*1.0417)}.schlepper.tag{--w:100cqw;top:max(190px - 36cqw,100cqh - 125cqw)}
+.schlepper img{display:block;width:100%;height:auto}.nacht img{filter:brightness(.62) saturate(.85)}.morgen img{filter:brightness(1.05) sepia(.12)}
+.lampe{position:absolute;aspect-ratio:1;border-radius:50%;translate:-50% -50%;mix-blend-mode:screen}.warm{background:radial-gradient(closest-side,rgba(255,214,140,.85),rgba(255,170,70,.28) 35%,transparent)}.morgen .warm{opacity:.5}
+.rundum{background:radial-gradient(closest-side,rgba(255,170,50,1),rgba(255,120,10,.4) 32%,transparent);opacity:0;animation:rundum 1.5s ease-in-out infinite}@keyframes rundum{0%,55%,100%{opacity:0}22%{opacity:1}}
+/* Schmaler als der Schirm: links weich auslaufen */
+@container (max-height:580px) or (min-width:600px){.schlepper.abend{-webkit-mask:linear-gradient(90deg,transparent,#000 24%);mask:linear-gradient(90deg,transparent,#000 24%)}}
+@supports (animation-timeline:scroll()){@media (max-width:819px) and (prefers-reduced-motion:no-preference){.gruss{animation:tief linear both;animation-timeline:scroll(nearest);animation-range:0 500px}@keyframes tief{to{transform:translateY(190px)}}}}
+.hofzeile{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(12px + var(--oben)) calc(14px + var(--rechts)) 0 calc(20px + var(--links))}
 .hofzeile b{font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hofzeile .rund{flex:none;background:rgba(8,20,26,.34);border-color:rgba(255,255,255,.25)}
-.gruss{position:relative;padding:4px 20px 0 calc(20px + var(--links))}.gruss p{font-size:16px;font-weight:600}.gruss .hell{max-width:min(50%,230px);line-height:1.3}
-h1{margin:0 0 8px;font-size:clamp(34px,10vw,46px);font-weight:820;font-stretch:112%;letter-spacing:-.025em;line-height:1.04;overflow-wrap:anywhere}
+.gruss{position:relative;padding:calc(66px + var(--oben)) 20px 0 calc(20px + var(--links))}.gruss p{font-size:16px;font-weight:600;text-shadow:0 1px 8px rgba(6,20,30,.55)}
+h1{text-shadow:0 2px 18px rgba(6,20,30,.35);margin:0 0 8px;font-size:clamp(34px,10vw,46px);font-weight:820;font-stretch:112%;letter-spacing:-.025em;line-height:1.04;overflow-wrap:anywhere}
 .schild{position:absolute;left:calc(20px + var(--links));bottom:54px;max-width:46%;min-height:44px;padding:6px 16px;border-radius:12px;background:#ffd23f;color:#1d1a08;font-weight:750;line-height:1.2;overflow-wrap:anywhere;text-align:left}
 .module{position:relative;display:grid;gap:28px;max-width:640px;margin:-32px auto 0;padding:0 calc(16px + var(--rechts)) calc(28px + var(--unten)) calc(16px + var(--links))}
 .modul{display:grid;gap:14px}.modul>.haupt{box-shadow:0 10px 26px rgba(0,0,0,.28)}.modul section{margin-top:14px}.modul h2{margin-bottom:12px}
@@ -133,12 +142,10 @@ h1{margin:0 0 8px;font-size:clamp(34px,10vw,46px);font-weight:820;font-stretch:1
 .flaeche b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.flaeche small{font-size:13.5px;color:var(--matt)}
 .jahr>div{display:flex;flex-wrap:wrap;gap:12px 26px}.jahr span{color:var(--matt);font-size:14px}.jahr b{display:block;color:var(--text);font-size:30px;font-weight:820;line-height:1.1;font-stretch:92%;white-space:nowrap}
 .eingabe{display:grid;gap:6px;font-weight:650}
-.felle{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.felle button{display:grid;justify-items:center;gap:6px;padding:10px 4px;border-radius:16px;background:var(--glas2);font-size:15px;font-weight:650;border:2px solid transparent}.felle i{width:42px;height:42px;border-radius:50%}.felle [aria-pressed=true]{border-color:var(--akzent)}
 @media (min-width:820px),(orientation:landscape) and (max-height:620px){
-  .start{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hof{position:sticky;top:0;height:100dvh}.module{margin:0 auto;width:100%;padding-top:calc(18px + var(--oben))}
+  .start{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hof{position:sticky;top:0;height:100dvh}.module{align-content:start;margin:0 auto;width:100%;padding-top:calc(18px + var(--oben))}
 }
-@media (orientation:landscape) and (max-height:620px){h1{font-size:30px}.gruss p{font-size:14px}.schild{bottom:16px}.pferd{height:78%}}
-@media (max-height:620px){.sonne{display:none}}
+@media (orientation:landscape) and (max-height:620px){h1{font-size:30px}.gruss p{font-size:14px}.schild{bottom:16px}}
 
 .hilfe{position:absolute;left:calc(12px + var(--links));bottom:calc(min(44vw,186px) + 44px + var(--unten));display:grid;gap:8px}.hilfe.lenkt{bottom:calc(min(44vw,186px) + 180px + var(--unten))}
 .hilfsknopf{min-height:50px;padding:6px 13px;border-radius:16px;font-size:14px;font-weight:650;line-height:1.2;background:var(--glas);border:1px solid var(--kante);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}

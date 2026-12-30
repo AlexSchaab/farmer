@@ -1,19 +1,20 @@
-// Startseite: Begrüßung mit Pferd, darunter die Module. Jedes Modul beschreibt sich selbst (siehe ackerlotse() in app.js),
+// Startseite: Begrüßung mit Schlepper, darunter die Module. Jedes Modul beschreibt sich selbst (siehe ackerlotse() in app.js),
 // die Startseite zeichnet alle gleich. Ein neues Modul ist ein weiterer Eintrag in der Liste.
 import { art, katVon } from './arten.js';
 import { flaeche, hektar, inFlaeche, kasten } from './geo.js';
 import { gruss, licht, tageslicht, vorTagen } from './hof.js';
 import { el, knopf } from './kern.js';
-import { FELLE, LICHT, szene } from './pferd.js';
+import { LICHT, himmelBild, schlepper } from './himmel.js';
 
-/** Kopf mit Himmel, Pferd und Gruß. Wird alle paar Minuten neu gebaut, damit das Licht stimmt. */
+/** Kopf mit Himmel, Gruß und Schlepper davor. */
 export function kopf(profil, { beiProfil, beiEinstellungen, zeichen }) {
-  const jetzt = new Date(), l = licht(jetzt), [oben, unten, , , , , , mitte] = LICHT[l];
-  const kopf2 = el('header.hof', { style: `background:linear-gradient(${oben},${mitte} 42%,${unten} 74%)` },
-    el('div.szene', { html: szene(l, profil.fell) }),
-    el('div.hofzeile', el('b', profil.hof || 'Mein Hof'), knopf(zeichen, beiEinstellungen, 'rund', { 'aria-label': 'Einstellungen' })),
+  const jetzt = new Date(), l = licht(jetzt), [oben, mitte, unten] = LICHT[l];
+  const kopf2 = el('header.hof', { 'data-licht': l, style: `--himmel:linear-gradient(${oben},${mitte} 42%,${unten} 78%)` },
+    el('div.himmel', { html: himmelBild(l), 'aria-hidden': 'true' }),
     el('div.gruss', el('h1', profil.name ? [`${gruss(jetzt)},`, el('br'), profil.name] : gruss(jetzt)), el('p', jetzt.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })), el('p.hell', tageslicht(jetzt))),
-    profil.pferd ? knopf(profil.pferd, beiProfil, 'schild', { 'aria-label': `${profil.pferd}, Name und Pferd ändern` }) : !profil.name && knopf('Stell dich vor', beiProfil, 'schild'));
+    el('div.vorn', { html: schlepper(l), 'aria-hidden': 'true' }),
+    el('div.hofzeile', el('b', `${profil.hof || 'Mein Hof'}${profil.pferd ? ` mit ${profil.pferd}` : ''}`), knopf(zeichen, beiEinstellungen, 'rund', { 'aria-label': 'Einstellungen' })),
+    !profil.name && knopf('Stell dich vor', beiProfil, 'schild'));
   kopf2.himmel = oben; return kopf2;
 }
 
@@ -44,11 +45,4 @@ export function jahresBand(j, jahrZahl) {
   if (!j.fahrten) return null;
   const min = Math.round(j.ms / 60_000), wert = (z, t) => el('span', el('b', z), t);
   return el('section.jahr', el('h2', `Dein Jahr ${jahrZahl}`), el('div', wert(hektar(j.qm), 'gemäht, grob'), wert(min < 60 ? `${min} min` : `${(min / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Std.`, 'auf dem Schlepper'), wert(String(j.fahrten), j.fahrten === 1 ? 'Fahrt' : 'Fahrten')));
-}
-export function fellWahl(fell) {
-  const box = el('div.felle', { role: 'group', 'aria-label': 'Fellfarbe' }, Object.entries(FELLE).map(([k, [name, f, , , m]]) => {
-    const b = knopf([el('i', { style: `background:linear-gradient(115deg,${f} 58%,${m} 59%)` }), name], () => { box.wert = k; for (const x of box.children) x.setAttribute('aria-pressed', x === b); }, '', { 'aria-pressed': k === fell });
-    return b;
-  }));
-  box.wert = fell; return box;
 }
