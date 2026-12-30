@@ -43,7 +43,7 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 ## Aufbau
 
 - `js/start.js`: Startseite mit Modulen, `js/himmel.js`: Titelbild nach Tageszeit aus `bilder/`, gebaut von `werkstatt/bilder.py` (Originalfotos nie einchecken, sie zeigen das Kennzeichen), `js/hof.js`: Sonnenstand, Jahreszahlen, Profil
-- `icons/`: App-Symbole, als 3D-Szene gebaut von `werkstatt/icon.py`. Bei einem neuen Motiv auch die Dateinamen ändern, sonst bemerkt Chrome den Wechsel bei installierten Apps nicht.
+- `icons/`: App-Symbole, aus einer Bildvorlage gebaut von `werkstatt/icon.py`, fremde Logos entfernt (Vorlage nie einchecken). Bei einem neuen Motiv auch die Dateinamen ändern, sonst bemerkt Chrome den Wechsel bei installierten Apps nicht.
 - `js/app.js`: Oberfläche, `js/fahrt.js`: eine Fahrt von Losfahren bis Bilanz
 - `js/startklar.js`: was die App vor dem Losfahren schon weiß
 - `js/ortung.js`: GPS mit Kalman-Filter, rechnet zwischen zwei Messungen weiter

@@ -6,7 +6,7 @@ export async function teileMit(titel, text, marke, immer = false) {
   if (stand() !== 'granted' || (!immer && !document.hidden)) return false;
   try {
     const reg = await navigator.serviceWorker.getRegistration(); if (!reg) return false;
-    await reg.showNotification(titel, { body: text, tag: marke, renotify: true, icon: 'icons/schlepper-192.png', badge: 'icons/schlepper-192.png', lang: 'de', vibrate: [200, 80, 200] });
+    await reg.showNotification(titel, { body: text, tag: marke, renotify: true, icon: 'icons/feld-192.png', badge: 'icons/feld-192.png', lang: 'de', vibrate: [200, 80, 200] });
     return true;
   } catch { return false; }
 }
