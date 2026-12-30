@@ -328,11 +328,25 @@ function fahre(l, f = null) {
   behalte();
   const geraet = aktivesGeraet(), masse = aktiveMasse(), protokoll = new Protokoll({ art: 'fahrt', minuten: 60, masse: { ...masse, art: geraet.typ } }), gefragt = new Set();
   fahrt = new Fahrt({
-    karte, geraet, masse, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), beiVerboten: standortBlatt, feld: null, landwirt: l, beiFeld: (x) => { const b = besitzer(x), id = b?.id ?? null; if (id === (fahrt.landwirt?.id ?? null) || gefragt.has(id)) return; gefragt.add(id); frageLandwirt(x, b); }, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
+    karte, geraet, masse, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), beiVerboten: standortBlatt, feld: null, landwirt: l, ziel: werte.ortsfrage ? f : null, beiFern: (d) => frageOrt(f, d, gefragt), beiDa: () => app.querySelector('.frage.ortsfrage')?.remove(),
+    beiFeld: (x) => { if (app.querySelector('.frage.ortsfrage')) return; const b = besitzer(x), id = b?.id ?? null; if (id === (fahrt.landwirt?.id ?? null) || gefragt.has(id)) return; gefragt.add(id); frageLandwirt(x, b); }, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
     beiVorschlag: (v) => { ton.gut(); frage(`Neue Fläche: ${ART[v.art]}, ${hektar(flaeche(v.ring))}`, 'Du fährst gerade auf einem Feld, das noch nicht eingetragen ist.', [v.ring]); },
     beiRunde: (ring) => { ton.gut(); frage(`Runde geschlossen: ${hektar(flaeche(ring))}`, 'Du hast eine Fläche umfahren, die noch nicht eingetragen ist.', [ring]); },
   });
   melde(`${geraetText()}. ${geprueft() ? '' : 'Die Maße sind noch nicht nachgemessen. '}${f ? `„${f.name}“ wird erkannt, sobald du drauf bist.` : 'Gute Fahrt!'}`, 5000);
+}
+const wieWeit = (m) => m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} km`;
+/** Der Standort passt nicht zur gewählten Fläche. Bleibt stehen, bis man antwortet oder ankommt. Wer das schon kennt, kann die Frage abstellen. */
+function frageOrt(f, { weg, auf }, gefragt) {
+  const id = (x) => besitzer(x)?.id ?? null, oft = speicher.lies('ortsfrageOft', 0), zu = () => { box.remove(); if (fahrt) fahrt.ziel = null; };
+  const weiter = () => { speicher.setze('ortsfrageOft', oft + 1); if (auf) gefragt.add(id(auf)); zu(); melde(`Gute Fahrt! „${f.name}“ wird erkannt, sobald du drauf bist.`, 5000); };
+  const box = el('div.frage.ortsfrage', { role: 'alertdialog', 'aria-label': 'Bist du auf der richtigen Fläche?' },
+    el('div', el('b', auf ? `Du stehst auf „${auf.name}“` : `Du bist nicht auf „${f.name}“`), el('span', `${auf ? `Ausgewählt hast du „${f.name}“, das ist` : 'Die Fläche ist'} etwa ${wieWeit(weg)} entfernt. Die Karte zeigt, wo du gerade bist. Willst du trotzdem losfahren?`)),
+    auf && knopf(`Auf „${auf.name}“ fahren`, () => { zu(); fahrt?.setzeLandwirt(besitzer(auf)); melde(`Gute Fahrt auf „${auf.name}“!`); }, 'haupt'),
+    el('div.reihe', knopf('Abbrechen', () => { zu(); fahrt?.verwirf(); oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); }, 'glas'), knopf('Ja, ich fahre noch hin', weiter, auf ? 'glas' : 'haupt')),
+    oft >= 5 && knopf('Nicht mehr fragen', () => { stelle('ortsfrage', false); weiter(); melde('Die App fragt nicht mehr nach. In den Einstellungen kannst du es wieder einschalten.', 6000); }, 'glas'));
+  app.querySelector('.frage')?.remove(); app.querySelector('.fahrt')?.append(box); ton.nah();
+  document.getElementById('hinweis').className = ''; // der Starthinweis läge sonst über der Frage
 }
 /** Auf der Fläche eines anderen gelandet: Vielleicht war vor der Fahrt das falsche Profil gewählt. Verschwindet von selbst, falls man nur drüberfährt. */
 function frageLandwirt(f, l) {
@@ -489,6 +503,7 @@ function einstellungen() {
     el('h3', 'Traktor und Geräte'), el('div.liste', knopf([el('b', geraetText()), el('span', geprueft() ? 'Ändern' : 'Maße prüfen')], geraeteBlatt)), el('p.matt', 'Mit Breite und Abständen weiß die App, wo dein Gerät arbeitet, nicht nur wo dein Handy ist.'),
     el('h3', 'Warnung'), zahl('Warnen ab', 'abstand', 10, 80, 5, 'm'), el('p.matt', 'Gemessen wird ab dem Gerät, nicht ab dem Handy. Bei schneller Fahrt warnt die App früher, mindestens 6 Sekunden vorher.'),
     schalter('Töne', 'ton'), schalter('Ansage mit Stimme', 'sprache', () => { if (!werte.sprache) window.speechSynthesis?.cancel(); }),
+    el('h3', 'Losfahren'), schalter('Nachfragen, wenn du woanders stehst', 'ortsfrage'), el('p.matt', 'Die App vergleicht deinen Standort mit der Fläche, die du ausgewählt hast.'),
     el('h3', 'Hindernisse'), knopf('Eigene Kategorien', kategorienBlatt),
     el('h3', 'Standort'), standortZeile(einstellungen), el('h3', 'Mitteilungen'), mitteilungZeile(),
     el('h3', 'Darstellung'), thema,
