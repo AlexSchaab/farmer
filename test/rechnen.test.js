@@ -25,6 +25,7 @@ import { NEUES, seit } from '../js/neues.js';
 import { VERSION } from '../js/version.js';
 import { anleitung, umgebung } from '../js/rechte.js';
 import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon } from '../js/landwirte.js';
+import { entfernung, nachGebrauch, sortiert, standort, brauchbar, traktorFuer, zuletztAuf } from '../js/startklar.js';
 import { geraet, nochOffen, wunschText } from '../js/wuensche.js';
 
 test('Neuerungen: oberster Eintrag passt zur Version, Reihenfolge stimmt', () => {
@@ -264,6 +265,24 @@ test('Geräte: jede Art ist vollständig, Gespeichertes wird geprüft, alte Eins
   for (const versatz of [3, 0, .5, -2.5, -.5, 7.5]) { const m = sauber(null, { breite: 4.5, versatz }), x = masse(m.traktor, m.geraete[0]); assert.deepEqual([x.versatz, x.seite, x.breite], [versatz, 0, 4.5]); assert.ok(!m.geraete[0].gemessen); }
   const b = sauber({ traktor: { vorn: 'x', breite: 99 }, geraete: [{ id: 'a', typ: 'gibtsnicht', name: 5, breite: NaN, gezogen: 'ja' }, null], aktiv: 'weg' }); assert.deepEqual([b.traktor.vorn, b.traktor.breite, b.geraete.length, b.geraete[0].typ, b.geraete[0].gezogen, b.aktiv], [3, 4, 1, 'anderes', false, 'a']);
   assert.deepEqual(['3,20', ' 3.2 m', '1e3', '', '3,2,1', '-1'].map(liesMeter), [3.2, 3.2, null, null, null, -1]);
+});
+test('Traktoren: ein alter Stand wird zu einem Traktor, mehrere bleiben erhalten, ältere Versionen lesen den gewählten', () => {
+  const g = neuesGeraet('mulcher', 'm'), alt = sauber({ traktor: { ...TRAKTOR, vorn: 2.5, gemessen: true }, geraete: [g], aktiv: 'm' });
+  assert.deepEqual([alt.traktoren.length, alt.traktor.vorn, alt.traktor.gemessen, alt.faehrt, alt.traktor.name], [1, 2.5, true, 'erster', 'Traktor']); assert.deepEqual(sauber(alt), alt);
+  const m = sauber({ ...alt, traktoren: [...alt.traktoren, { ...TRAKTOR, id: 'b', name: ' Fendt ', vorn: 99 }, null], faehrt: 'b', geraete: [{ ...g, traktor: 'b', zuletzt: 5 }, { ...g, id: 'n', traktor: 'weg' }] });
+  assert.deepEqual([m.traktor.name, m.traktor.vorn, m.geraete[0].traktor, m.geraete[0].zuletzt, 'traktor' in m.geraete[1]], ['Fendt', 8, 'b', 5, false]); assert.equal(sauber(JSON.parse(JSON.stringify(m))).traktor.id, 'b');
+  assert.equal(sauber({ ...m, traktoren: m.traktoren.slice(0, 1) }).faehrt, 'erster', 'gelöschter Traktor');
+});
+test('Losfahren: Fläche, Gerät und Traktor werden richtig erraten', () => {
+  const a = { id: 'a', am: 1, zuletzt: 9, teile: [quadrat(0, 0, 100)] }, b = { id: 'b', am: 5, teile: [quadrat(300, 0, 100)] }, f = [b, a], v = { id: 'v' };
+  assert.deepEqual(standort([50, 50], f, () => v), { art: 'hier', feld: a }); assert.deepEqual(standort([250, 50], f), { art: 'nah', feld: b, weg: 50 });
+  assert.equal(standort([200, 50], f, () => v).vorschlag, v, 'unbekanntes Feld geht vor Nachbar'); assert.equal(standort([5000, 0], f).art, 'offen'); assert.equal(standort(null, f).art, 'offen'); assert.equal(standort([0, 0], []).art, 'offen');
+  assert.deepEqual([sortiert(f, [250, 50]).map(([x]) => x.id), sortiert(f, null).map(([x, w]) => [x.id, w])], [['b', 'a'], [['a', null], ['b', null]]]); assert.equal(entfernung(a, [50, 50]), 0);
+  assert.deepEqual([brauchbar(null), brauchbar({ x: 1, y: 2, alter: 0, genau: 5 }), brauchbar({ x: 1, y: 2, alter: 0, genau: 80 }), brauchbar({ x: 1, y: 2, alter: 60_000, genau: 5 })], [null, [1, 2], null, null]);
+  const geraete = [{ id: 'neu', name: 'N' }, { id: 'x', name: 'X', zuletzt: 1, traktor: 't2' }, { id: 'y', name: 'Y', zuletzt: 2, traktor: 'weg' }], m = { geraete, traktoren: [{ id: 't1' }, { id: 't2' }], faehrt: 't1' };
+  assert.deepEqual(nachGebrauch(geraete).map((g) => g.id), ['y', 'x', 'neu']);
+  assert.deepEqual([traktorFuer(m, 'x', false), traktorFuer(m, 'x', true), traktorFuer(m, 'y', false), traktorFuer(m, 'neu', false)], ['t2', 't1', 't1', 't1']);
+  const fahrten = [{ feld: 'a', start: 2, geraet: 'X' }, { feld: 'a', start: 1, geraetId: 'y' }, { feld: 'b', start: 3, geraetId: 'geloescht', geraet: 'X' }]; assert.deepEqual(['a', 'b', 'c'].map((i) => zuletztAuf(i, fahrten, geraete)), ['x', null, null]);
 });
 test('Warnung: seitliches Gerät warnt nur in seiner Spur, Masten auch vor dem Traktor', () => {
   const m = { ...masse({ vorn: 3, hinten: 1.5, breite: 2.4, handy: 0 }, { ...neuesGeraet('boeschung', 'b'), breite: 1.6, laenge: 1, seite: 4 }), abstand: 25, sekunden: 6 }, w = (x, y, kat) => new Warner().pruefe({ ...lage(0), genau: 0 }, [{ id: 'a', x, y, r: 1, kat }], m).naechster;

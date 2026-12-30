@@ -1,17 +1,37 @@
 // Blätter für Traktor und Geräte: auswählen, anlegen, ausmessen. Zu jedem Maß steht dabei, wo man misst und wofür die App es braucht.
 import { neueId } from './db.js';
-import { GERAETE, GRENZEN, GRUPPEN, inWorten, liesMeter, masse, meter, neuesGeraet, sauber, typ } from './geraete.js';
+import { GERAETE, GRENZEN, GRUPPEN, inWorten, liesMeter, masse, meter, neuerTraktor, neuesGeraet, sauber, typ } from './geraete.js';
 import { el, knopf, melde, speicher, ton, werte } from './kern.js';
 import { skizze } from './skizze.js';
+import { nachGebrauch, traktorFuer } from './startklar.js';
 
-let hof = sauber(speicher.lies('maschinen', null), werte), zeige, schliesse, danach = () => {};
-/** Blätter kommen aus app.js. beiWechsel(): ein anderes Gerät oder andere Maße gelten */
+let hof = sauber(speicher.lies('maschinen', null), werte), zeige, schliesse, danach = () => {}, fest = false; // fest: Traktor von Hand gewählt, bis zur nächsten Fahrt
+/** Blätter kommen aus app.js. beiWechsel(nurWahl): ein anderes Gerät (nurWahl) oder andere Maße gelten */
 export function richteEin(was) { ({ zeige, schliesse, beiWechsel: danach } = was); }
 export const maschinen = () => hof;
 export const aktivesGeraet = () => hof.geraete.find((g) => g.id === hof.aktiv);
 export const aktiveMasse = () => masse(hof.traktor, aktivesGeraet());
 export const geprueft = () => hof.traktor.gemessen && aktivesGeraet().gemessen;
-function sichere(neu) { hof = sauber(neu); speicher.setze('maschinen', hof); danach(); }
+function sichere(neu, nurWahl = false) { hof = sauber(neu); speicher.setze('maschinen', hof); danach(nurWahl); }
+const waehleGeraet = (id) => sichere({ ...hof, aktiv: id, faehrt: traktorFuer(hof, id, fest) }, true);
+const waehleTraktor = (id) => { fest = true; sichere({ ...hof, faehrt: id }, true); };
+/** Beim Losfahren: merkt sich, welches Gerät wann an welchem Traktor hing. Danach reicht der Tipp aufs Gerät. */
+export function merkeGespann() { fest = false; hof = sauber({ ...hof, geraete: hof.geraete.map((g) => g.id === hof.aktiv ? { ...g, traktor: hof.faehrt, zuletzt: Date.now() } : g) }); speicher.setze('maschinen', hof); }
+/** Womit gefahren wird, in Worten. Der Traktor steht nur dabei, wenn es mehrere gibt. */
+export const gespannText = () => `${aktivesGeraet().name}, ${meter(aktivesGeraet().breite)}${hof.traktoren.length > 1 ? `, ${hof.traktor.name}` : ''}`;
+
+/** Traktoren zum Antippen, null bei nur einem. tippe(): nach der Wahl */
+export const traktorWahl = (tippe) => hof.traktoren.length > 1 && el('div.wer', { role: 'group', 'aria-label': 'Welcher Traktor?' }, hof.traktoren.map((t) => knopf(t.name, () => { waehleTraktor(t.id); tippe(); }, 'traktorchip', { 'aria-pressed': t.id === hof.faehrt })));
+/** Alle Geräte als Bild, das zuletzt gefahrene zuerst. hier: Kennung des Geräts, das zuletzt auf dieser Fläche war. mehr: Kachel zum Anlegen */
+export const geraetKacheln = (tippe, { hier = null, mehr = false } = {}) => el('div.gespann', { role: 'group', 'aria-label': 'Welches Gerät ist dran?' }, nachGebrauch(hof.geraete).map((g) => knopf([
+  el('span.klein.skizze', { html: skizze(hof.traktoren.find((t) => t.id === g.traktor) ?? hof.traktor, g, 'alles'), 'aria-hidden': 'true' }), el('b', g.name), el('small', meter(g.breite)), g.id === hier && el('small.hier', 'zuletzt hier'),
+], () => { waehleGeraet(g.id); tippe(); }, 'geraetkachel', { 'aria-pressed': g.id === hof.aktiv })), mehr && knopf([el('span.klein.plus', { 'aria-hidden': 'true' }, '+'), el('b', 'Gerät hinzufügen')], artenBlatt, 'geraetkachel'));
+/** Schnelle Auswahl: Ein Tipp aufs Bild wählt und schließt. danach2(): nach der Wahl. fahrt: Während der Fahrt bleibt die Karte sichtbar und es gibt nichts anzulegen. */
+export function geraetWahl({ danach2, fahrt = false, hier } = {}) {
+  const fertig = () => { schliesse(); danach2?.(); };
+  const kasten = zeige('Was ist gerade dran?', [traktorWahl(() => { danach2?.(); geraetWahl({ danach2, fahrt, hier }); }), geraetKacheln(fertig, { hier })], fahrt ? [] : [['Gerät hinzufügen', artenBlatt], ['Maße ansehen', geraeteBlatt]], { offen: fahrt });
+  kasten.classList.add('geraetwahl');
+}
 /** Aus einer Sicherungsdatei */
 export function uebernimmMaschinen(m) { if (m && typeof m === 'object') sichere(m); }
 
@@ -23,12 +43,15 @@ export function geraeteBlatt() {
   const g = aktivesGeraet(), m = aktiveMasse(), w = inWorten(m);
   zeige('Traktor und Geräte', [
     el('h3', 'Welches Gerät ist dran?'),
-    el('div.geraete', { role: 'group', 'aria-label': 'Gerät wählen' }, hof.geraete.map((x) => el('div', { 'data-an': String(x.id === hof.aktiv) }, knopf([el('b', x.name), el('span', kurz(x))], () => { sichere({ ...hof, aktiv: x.id }); geraeteBlatt(); }, 'waehl', { 'aria-pressed': x.id === hof.aktiv }), knopf('Maße', () => geraetBlatt(x), 'aendern', { 'aria-label': `Maße von ${x.name} ändern` })))),
+    el('div.geraete', { role: 'group', 'aria-label': 'Gerät wählen' }, hof.geraete.map((x) => el('div', { 'data-an': String(x.id === hof.aktiv) }, knopf([el('b', x.name), el('span', kurz(x))], () => { waehleGeraet(x.id); geraeteBlatt(); }, 'waehl', { 'aria-pressed': x.id === hof.aktiv }), knopf('Maße', () => geraetBlatt(x), 'aendern', { 'aria-label': `Maße von ${x.name} ändern` })))),
     el('p', 'Das GPS kennt nur den Ort deines Handys. Mit den Maßen rechnet die App aus, wo dein Gerät arbeitet. Dort merkt sie Steine, und davor warnt sie.'),
     bild(g, 'alles'), el('p.ergebnis', el('b', g.name), ` arbeitet ${w.laengs}, ${w.quer}.`),
     !geprueft() && el('p.offen', `Noch nicht nachgemessen: ${[!hof.traktor.gemessen && 'Traktor', !g.gemessen && g.name].filter(Boolean).join(' und ')}. Bis dahin rechnet die App mit üblichen oder früher eingestellten Werten.`),
-    el('h3', 'Traktor'), el('div.liste', knopf([el('b', 'Traktor und Platz vom Handy'), el('span', hof.traktor.gemessen ? 'Ändern' : 'Ausmessen')], traktorBlatt)),
-    el('p.matt', 'Den Traktor misst du nur einmal. Beim Gerätewechsel tippst du hier das andere Gerät an, fertig.'),
+    el('h3', hof.traktoren.length > 1 ? 'Welcher Traktor fährt?' : 'Traktor'),
+    hof.traktoren.length > 1 ? el('div.geraete', { role: 'group', 'aria-label': 'Traktor wählen' }, hof.traktoren.map((t) => el('div', { 'data-an': String(t.id === hof.faehrt) }, knopf([el('b', t.name), el('span', t.gemessen ? 'Ausgemessen' : 'Noch nicht gemessen')], () => { waehleTraktor(t.id); geraeteBlatt(); }, 'waehl', { 'aria-pressed': t.id === hof.faehrt }), knopf('Maße', () => traktorBlatt(t), 'aendern', { 'aria-label': `Maße von ${t.name} ändern` }))))
+      : el('div.liste', knopf([el('b', hof.traktor.name === 'Traktor' ? 'Traktor und Platz vom Handy' : hof.traktor.name), el('span', hof.traktor.gemessen ? 'Ändern' : 'Ausmessen')], () => traktorBlatt(hof.traktor))),
+    knopf('Weiteren Traktor hinzufügen', () => traktorBlatt(neuerTraktor(neueId()), true)),
+    el('p.matt', 'Jeden Traktor misst du nur einmal. Die App merkt sich, welches Gerät zuletzt an welchem Traktor hing.'),
   ], [['Fertig', schliesse, 'haupt'], ['Gerät hinzufügen', artenBlatt]]);
 }
 function artenBlatt() {
@@ -60,8 +83,15 @@ function feld(zustand, k, grenzen, { z, name, wo, warum, seiten }, neu) {
   return kasten;
 }
 
-function traktorBlatt() {
-  const t = { ...hof.traktor }, G = GRENZEN.traktor, platz = el('div.skizze.fest');
+function traktorBlatt(alt, istNeu = false) {
+  const t = { ...alt }, G = GRENZEN.traktor, platz = el('div.skizze.fest');
+  const name = el('input', { type: 'text', value: t.name === 'Traktor' ? '' : t.name, maxlength: '32', placeholder: 'Zum Beispiel Fendt 211', 'aria-label': 'Name des Traktors', autocomplete: 'off', enterkeyhint: 'done' });
+  const speichere = () => {
+    if (!felder.every((f) => f.pruefe())) return;
+    const fertig = { ...t, name: name.value.trim() || (istNeu ? `Traktor ${hof.traktoren.length + 1}` : 'Traktor'), gemessen: true }; if (istNeu) fest = true;
+    sichere({ ...hof, traktoren: istNeu ? [...hof.traktoren, fertig] : hof.traktoren.map((x) => x.id === t.id ? fertig : x), faehrt: istNeu ? t.id : hof.faehrt }); ton.gut(); melde(`„${fertig.name}“ gespeichert`); geraeteBlatt();
+  };
+  const loesche = () => zeige(`„${alt.name}“ löschen?`, el('p', 'Die Maße gehen verloren. Deine Geräte, Steine und Fahrten bleiben.'), [['Löschen', () => { sichere({ ...hof, traktoren: hof.traktoren.filter((x) => x.id !== t.id) }); melde('Gelöscht'); geraeteBlatt(); }, 'rot'], ['Behalten', () => traktorBlatt(alt)]]);
   const neu = () => { platz.innerHTML = skizze(t, null, 'traktor'); }; neu();
   const felder = [
     feld(t, 'vorn', G.vorn, { z: 'A', name: 'Handy bis vorn', wo: 'Vom Handy gerade nach vorn bis zu den Kupplungspunkten der Fronthydraulik. Ohne Fronthydraulik bis ganz vorn am Traktor.', warum: 'Hier beginnt jedes Gerät, das vorn hängt. Vor Masten und Löchern warnt die App ab der Traktorfront.' }, neu),
@@ -69,9 +99,9 @@ function traktorBlatt() {
     feld(t, 'breite', G.breite, { z: 'C', name: 'Breite des Traktors', wo: 'Von Außenkante zu Außenkante der breitesten Reifen, mit Zwillingsreifen, wenn drauf.', warum: 'Masten, Löcher, Gräben oder Baumstümpfe treffen auch den Traktor selbst. Davor warnt die App über seine ganze Breite, auch wenn das Gerät daneben läuft.' }, neu),
     feld(t, 'handy', G.handy, { z: 'D', name: 'Handy neben der Mitte', seiten: .4, wo: 'Von der Mitte des Traktors, das ist die Mitte vom Lenkrad, zur Seite bis zum Handy. Links und rechts gelten in Fahrtrichtung.', warum: 'Sonst liegt alles um dieses Stück zu weit links oder rechts.' }, neu),
   ];
-  zeige('Traktor ausmessen', [platz, el('p', 'Steck das Handy zuerst in seine feste Halterung. Alles wird von dort aus gemessen, waagerecht am Boden entlang. Auf 10 cm genau reicht.'), felder,
-    el('p.matt', 'Wechselst du den Traktor oder den Platz vom Handy, miss hier neu. Die Geräte bleiben, wie sie sind.')],
-  [['Speichern', () => { if (!felder.every((f) => f.pruefe())) return; sichere({ ...hof, traktor: { ...t, gemessen: true } }); ton.gut(); melde('Traktor gespeichert'); geraeteBlatt(); }, 'haupt'], ['Zurück', geraeteBlatt]]);
+  zeige(istNeu ? 'Neuer Traktor' : 'Traktor ausmessen', [platz, el('label.eingabe', 'Name', name), el('p', 'Steck das Handy zuerst in seine feste Halterung. Alles wird von dort aus gemessen, waagerecht am Boden entlang. Auf 10 cm genau reicht.'), felder,
+    el('p.matt', 'Sitzt das Handy später woanders, miss hier neu. Die Geräte bleiben, wie sie sind.'), !istNeu && hof.traktoren.length > 1 && knopf('Diesen Traktor löschen', loesche, 'rot')],
+  [['Speichern', speichere, 'haupt'], ['Zurück', geraeteBlatt]]);
 }
 
 function geraetBlatt(alt, istNeu = false) {

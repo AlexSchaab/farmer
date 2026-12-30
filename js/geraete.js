@@ -75,13 +75,18 @@ const klemme = (v, [a, b], sonst) => Number.isFinite(v) ? Math.round(Math.max(a,
 export function neuesGeraet(art, id) {
   const t = typ(art); return { id, typ: t.id, name: t.id === 'anderes' ? '' : t.name, lage: t.lage, gezogen: !!t.gezogen, breite: t.breite, laenge: t.laenge, seite: t.seite ?? 0, ...(t.wurf && { wurf: t.wurf }), gemessen: false };
 }
+/** Noch ein Traktor, mit üblichen Maßen bis nachgemessen ist */
+export const neuerTraktor = (id) => ({ ...TRAKTOR, id, name: '' });
 /** Prüft Gespeichertes oder die Angaben aus einer Sicherung. Fehlt alles, entstehen Startwerte aus den Einstellungen bis Version 8. */
 export function sauber(m, alt = {}) {
   const T = GRENZEN.traktor, G = GRENZEN.geraet;
-  const traktor = Object.fromEntries(Object.keys(T).map((k) => [k, klemme(m?.traktor?.[k], T[k], TRAKTOR[k])])); traktor.gemessen = m?.traktor?.gemessen === true;
+  // Bis Version 14 gab es genau einen Traktor. `traktor` ist weiter der, der gerade fährt, damit ältere Versionen die Sicherung lesen können.
+  const mehrere = (Array.isArray(m?.traktoren) ? m.traktoren : []).filter((t) => typeof t?.id === 'string' && t.id).slice(0, 20);
+  const traktoren = (mehrere.length ? mehrere : [{ ...m?.traktor, id: 'erster', name: '' }]).map((t) => ({ id: t.id, name: (typeof t.name === 'string' && t.name.trim().slice(0, 32)) || 'Traktor', ...Object.fromEntries(Object.keys(T).map((k) => [k, klemme(t[k], T[k], TRAKTOR[k])])), gemessen: t.gemessen === true }));
+  const traktor = traktoren.find((t) => t.id === m?.faehrt) ?? traktoren[0];
   const geraete = (Array.isArray(m?.geraete) ? m.geraete : []).filter((g) => typeof g?.id === 'string' && g.id).slice(0, 60).map((g) => {
     const t = typ(g.typ), lage = ['vorn', 'hinten', 'mitte'].includes(g.lage) ? g.lage : t.lage;
-    return { id: g.id, typ: t.id, name: (typeof g.name === 'string' && g.name.trim().slice(0, 32)) || t.name, lage, gezogen: lage === 'hinten' && g.gezogen === true, breite: klemme(g.breite, G.breite, t.breite), laenge: klemme(g.laenge, G.laenge, t.laenge), seite: klemme(g.seite, G.seite, 0), ...(t.wurf && { wurf: klemme(g.wurf, G.wurf, t.wurf) }), gemessen: g.gemessen === true };
+    return { id: g.id, typ: t.id, name: (typeof g.name === 'string' && g.name.trim().slice(0, 32)) || t.name, lage, gezogen: lage === 'hinten' && g.gezogen === true, breite: klemme(g.breite, G.breite, t.breite), laenge: klemme(g.laenge, G.laenge, t.laenge), seite: klemme(g.seite, G.seite, 0), ...(t.wurf && { wurf: klemme(g.wurf, G.wurf, t.wurf) }), gemessen: g.gemessen === true, ...(traktoren.some((x) => x.id === g.traktor) && { traktor: g.traktor }), ...(Number.isFinite(g.zuletzt) && { zuletzt: g.zuletzt }) };
   });
   if (!geraete.length) {
     // Bis Version 8 gab es nur Breite und Abstand zum Handy. Die Summe bleibt gleich, damit niemand plötzlich woanders gewarnt wird.
@@ -89,7 +94,7 @@ export function sauber(m, alt = {}) {
     if (v < 0) { Object.assign(g, { typ: 'anderes', name: 'Mein Gerät', lage: 'hinten' }); }
     g.laenge = Math.min(.9, Math.abs(v)); traktor[v < 0 ? 'hinten' : 'vorn'] = klemme(Math.abs(v) - g.laenge, [0, 8], 0); traktor.handy = 0; geraete.push(g);
   }
-  return { traktor, geraete, aktiv: geraete.some((g) => g.id === m?.aktiv) ? m.aktiv : geraete[0].id };
+  return { traktoren, faehrt: traktor.id, traktor, geraete, aktiv: geraete.some((g) => g.id === m?.aktiv) ? m.aktiv : geraete[0].id };
 }
 
 const r2 = (v) => Math.round(v * 100) / 100 || 0;
