@@ -153,10 +153,10 @@ export class Karte {
     }
   }
   /** Eigene Flächen. aktiv: hervorgehoben */
-  meine(felder, aktiv) {
+  meine(felder, aktiv, namen = true) {
     const breit = Math.max(1.5, Math.min(4, this.s * 9)), luft = this.luftbild && !this.kipp, farbe = luft ? '#ffd23f' : this.farbe('meins');
     for (const f of felder) this.form(f.teile, luft ? 'rgba(255,210,63,.12)' : this.farbe('meinsFuell'), farbe, f === aktiv ? breit + 1.5 : breit);
-    if (this.kipp || this.s < .07) return;
+    if (this.kipp || this.s < .07 || !namen) return;
     for (const f of felder) { const p = this.zu(f.punkt ??= innenpunkt(f.teile.reduce((a, b) => flaeche(b) > flaeche(a) ? b : a))); if (p[0] > -50 && p[0] < this.b + 50 && p[1] > -20 && p[1] < this.h + 20) this.schrift(f.name, p[0], p[1], 14, 750, farbe); }
   }
   auswahl(ringe) { this.form(ringe, 'rgba(255,210,63,.3)', '#ffd23f', 3); }
@@ -206,6 +206,15 @@ export class Karte {
   linie(punkte, farbe = '#ffd23f', breite = 3) { const g = this.g; g.beginPath(); this.spur(punkte, false); g.strokeStyle = farbe; g.lineWidth = breite; g.stroke(); }
   griff(p, gross) { const q = this.zu(p), g = this.g; g.beginPath(); g.arc(q[0], q[1], gross ? 9 : 5, 0, 7); g.fillStyle = gross ? '#fff' : 'rgba(255,255,255,.65)'; g.fill(); g.strokeStyle = '#1b1c17'; g.lineWidth = gross ? 3 : 1.5; g.stroke(); }
   dunst() { if (!this.kipp) return; const g = this.g, f = g.createLinearGradient(0, 0, 0, this.h * .3), c = this.farbe('grund'); f.addColorStop(0, c); f.addColorStop(1, `${c}00`); g.fillStyle = f; g.fillRect(0, 0, this.b, this.h * .3); }
+
+  /** Kleines Standbild für die Startseite: gleiche Karte, andere Leinwand */
+  vorschau(leinwand, bereich, felder, steine, hoechstens) {
+    const { c, g, b, h, d, mitte, s, kurs, kipp, anker, luftbild } = this;
+    this.c = leinwand; this.g = leinwand.getContext('2d', { alpha: false }); this.b = leinwand.clientWidth; this.h = leinwand.clientHeight; this.luftbild = false;
+    leinwand.width = Math.round(this.b * d); leinwand.height = Math.round(this.h * d);
+    this.zeige(bereich, [26, 26, 26, 26], hoechstens); this.grund(); this.meine(felder, null, false); this.steine(steine); this.ortsnamen();
+    Object.assign(this, { c, g, b, h, d, mitte, s, kurs, kipp, anker, luftbild });
+  }
 
   // ---- Bewegen ----
   /** Zeigt einen Kasten in Metern, mit Rand in Pixeln [oben, rechts, unten, links] */

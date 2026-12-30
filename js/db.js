@@ -30,7 +30,7 @@ export function entferne(lager, ...ids) {
 /** Bittet den Browser, die Daten nicht von selbst wegzuräumen */
 export const behalte = () => navigator.storage?.persist?.().catch(() => false);
 
-export const sicherung = () => JSON.stringify({ app: 'ackerlotse', format: 1, am: new Date().toISOString(), ...bestand });
+export const sicherung = (dazu = {}) => JSON.stringify({ app: 'ackerlotse', format: 1, am: new Date().toISOString(), ...bestand, ...dazu });
 const zahl = Number.isFinite, punkt = (p) => Array.isArray(p) && p.length === 2 && p.every(zahl);
 /** Prüft eine Sicherungsdatei. Wirft, wenn sie nicht passt. */
 export function pruefeSicherung(text) {
