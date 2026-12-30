@@ -32,7 +32,7 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 
 **Abgelehnte Rechte:** Eine Web-App kann die Einstellungen des Handys nicht öffnen. `js/rechteblatt.js` lässt deshalb zuerst das Handy selbst noch einmal fragen und zeigt sonst eine Anleitung passend zum Gerät. Chrome ab Version 144 bringt dafür den Knopf `<geolocation>` mit, der auch nach einem Nein fragt. Das iPhone fragt nach dem ersten Nein erneut, nach mehreren eine Zeit lang nicht mehr, bei den Bewegungssensoren erst nach einem Neustart der App.
 
-**Wünsche und Feedback:** Die Startseite und die Einstellungen führen zu „Was wünschst du dir?“ (`js/wuensche.js`). Einträge liegen in `wuensche`, sind Teil der Sicherung und gehen als lesbarer Text über das Teilen-Menü raus, einzeln oder gesammelt. Einen festen Empfänger gibt es nicht, weil App und Repository öffentlich sind.
+**Wünsche und Feedback:** Die Startseite und die Einstellungen führen zu „Was wünschst du dir?“ (`js/wuensche.js`). Einträge liegen in `wuensche`, sind Teil der Sicherung und gehen als lesbarer Text über WhatsApp, Mail, Teilen-Menü oder Zwischenablage raus, einzeln oder gesammelt. „Gesendet“ heißt nur, dass die andere App geöffnet wurde, deshalb lässt sich alles noch einmal senden. Einen festen Empfänger gibt es nicht, weil App und Repository öffentlich sind.
 
 ## Neue Version veröffentlichen
 

@@ -3,7 +3,7 @@ import { ersteSchritte, HILFE } from './anleitung.js';
 import { art, auswahl, baueKategorie, eigene, katVon, zaehle } from './arten.js';
 import { artKacheln, artZeichen, farbWahl } from './artwahl.js';
 import { alsLink, auspacken, beschreibe, kennungen, lies, mische, packe } from './austausch.js';
-import { teileDatei, teileText, zeitName } from './datei.js';
+import { kopiereText, teileDatei, teileText, zeitName } from './datei.js';
 import { behalte, beiFehler, bestand, entferne, ladeAlles, neueId, setze, sicherung, spieleEin, uebernimm } from './db.js';
 import { Fahrt } from './fahrt.js';
 import { flaeche, hektar, inFlaeche, innenpunkt, kasten, vereinfacheRing, weite, zurStrecke } from './geo.js';
@@ -25,7 +25,7 @@ import { ADRESSE, teilen } from './teilen.js';
 import { erklaerung, merker, nieKnopf, tipp as tippKasten } from './tipps.js';
 import { wacheUpdates } from './update.js';
 import { VERSION } from './version.js';
-import { nochOffen, WUNSCHARTEN, wunschArt, wunschText } from './wuensche.js';
+import { nochOffen, sendeWege, WUNSCHARTEN, wunschArt, wunschText } from './wuensche.js';
 
 const app = document.getElementById('app'), blatt = document.getElementById('blatt');
 const ZEICHEN = {
@@ -588,12 +588,21 @@ async function holeEingang() {
 
 // ---- Wünsche und Rückmeldungen ----
 const wuensche = () => [...bestand.wuensche].sort((a, b) => b.am - a.am);
-const wunschKarte = () => { const n = nochOffen(bestand.wuensche).length; return knopf([el('b', 'Was wünschst du dir?'), el('span', n ? `${n === 1 ? '1 Rückmeldung wartet' : `${n} Rückmeldungen warten`} aufs Senden` : 'Neue Ideen, Lob oder was dich stört')], wuenscheBlatt, 'wunschkarte'); };
+/** Startseite: neu schreiben und, getrennt davon, alles Gespeicherte */
+const wunschKarte = () => {
+  const n = nochOffen(bestand.wuensche).length;
+  return el('section.wunschteil', knopf([el('b', 'Was wünschst du dir?'), el('span', 'Neue Ideen, Lob oder was dich stört')], () => wunschBlatt(), 'wunschkarte'),
+    bestand.wuensche.length > 0 && knopf([el('b', 'Gespeicherte Rückmeldungen'), el('span', n ? `${n} noch nicht gesendet. Hier ansehen und senden.` : 'Alle gesendet. Hier kannst du sie noch einmal senden.')], wuenscheBlatt, 'wunschkarte'));
+};
+/** Alles Gespeicherte. Text antippen zum Ändern, jeder Eintrag lässt sich direkt senden, auch noch einmal. */
 function wuenscheBlatt() {
-  const alle = wuensche(), offen = nochOffen(alle); if (!alle.length) return wunschBlatt();
-  zeige('Wünsche und Feedback', [
-    el('div.liste', alle.map((w) => knopf([el('div.wunschzeile', el('b', w.text), el('small', `${wunschArt(w).name}, ${datum(w.am)}`)), el('span', w.geteilt ? 'Gesendet' : 'Offen')], () => wunschBlatt(w)))),
-  ], [['Neuer Eintrag', () => wunschBlatt(), offen.length ? '' : 'haupt'], ...(offen.length ? [[offen.length === 1 ? 'Offenen senden' : `Alle ${offen.length} offenen senden`, () => sendeWuensche(offen), 'haupt']] : [])]);
+  const alle = wuensche(), offen = nochOffen(alle), fort = alle.filter((w) => w.geteilt); if (!alle.length) return wunschBlatt();
+  const zeile = (w) => el('div.wunsch', knopf([el('b', w.text), el('small', `${wunschArt(w).name}, ${datum(w.am)}`)], () => wunschBlatt(w), '', { 'aria-label': `Ändern: ${w.text.slice(0, 80)}` }), knopf(w.geteilt ? 'Nochmal senden' : 'Senden', () => sendeBlatt([w]), 'tippknopf', { 'aria-label': `${w.geteilt ? 'Nochmal senden' : 'Senden'}: ${w.text.slice(0, 80)}` }));
+  zeige('Gespeicherte Rückmeldungen', [
+    el('p.matt', 'Tippe auf einen Text, um ihn zu lesen oder zu ändern.'),
+    offen.length > 0 && [el('h3', 'Noch nicht gesendet'), offen.map(zeile)],
+    fort.length > 0 && [el('h3', 'Schon gesendet'), fort.map(zeile)],
+  ], [...(offen.length > 1 ? [[`Alle ${offen.length} zusammen senden`, () => sendeBlatt(offen), 'haupt']] : []), ['Neu schreiben', () => wunschBlatt()]], { zu: wunschZu });
 }
 /** Neu schreiben oder ändern. Jeder Buchstabe ist sofort gespeichert, damit beim Wechsel in eine andere App nichts verloren geht. */
 function wunschBlatt(alt = null) {
@@ -602,17 +611,29 @@ function wunschBlatt(alt = null) {
   const merke = (neu) => { w = { ...w, ...neu, geteilt: null }; if (w.text.trim()) setze('wuensche', w); else if (bestand.wuensche.some((x) => x.id === w.id)) entferne('wuensche', w.id); };
   text.addEventListener('input', () => merke({ text: text.value }));
   const wahlArt = el('div.wahl', { role: 'group', 'aria-label': 'Worum geht es?' }, Object.entries(WUNSCHARTEN).map(([k, a]) => { const b = knopf(a.name, () => { if (w.art === k) return; merke({ art: k }); frage(); for (const x of wahlArt.children) x.setAttribute('aria-pressed', x === b); }, '', { 'aria-pressed': w.art === k }); return b; }));
+  const andere = bestand.wuensche.filter((x) => x.id !== w.id).length;
   const voll = (dann) => () => { if (w.text.trim()) dann(); else { melde('Schreib zuerst kurz auf, worum es geht.'); text.focus(); } };
-  zeige(alt ? 'Deine Rückmeldung' : 'Was wünschst du dir?', [wahlArt, text, el('p.matt', 'Du kannst auch über das Mikrofon der Tastatur sprechen. Schick es per WhatsApp oder Mail an den, von dem du die App hast. Dein Vorname, die Version und die Art des Geräts gehen mit.')],
-    [['Senden', voll(() => sendeWuensche([w])), 'haupt'], ['Für später merken', voll(() => { behalte(); ton.gut(); schliesse(); melde('Gemerkt. Du findest es unten auf der Startseite.'); })], ...(alt ? [['Löschen', async () => { await entferne('wuensche', w.id); schliesse(); melde('Gelöscht'); }, 'rot']] : [])], { zu: wunschZu });
+  zeige(alt ? 'Deine Rückmeldung' : 'Was wünschst du dir?', [wahlArt, text, el('p.matt', 'Du kannst auch über das Mikrofon der Tastatur sprechen. Was du schreibst, bleibt gespeichert, bis du es löschst.'), andere > 0 && knopf(`Gespeicherte ansehen (${andere})`, wuenscheBlatt)],
+    [['Senden', voll(() => sendeBlatt([w])), 'haupt'], ['Für später merken', voll(() => { behalte(); ton.gut(); wuenscheBlatt(); melde('Gespeichert. Hier findest du es wieder.'); })], ...(alt ? [['Löschen', async () => { await entferne('wuensche', w.id); schliesse(); melde('Gelöscht'); }, 'rot']] : [])], { zu: wunschZu });
 }
 const wunschZu = () => { if (ort === 'start' && !fahrt) start(); };
-async function sendeWuensche(liste) {
-  const r = await teileText(wunschText(liste, profil.name), `ackerlotse-feedback-${zeitName()}.txt`, 'Ackerlotse-Feedback'); if (r === 'abgebrochen') return;
-  // Während das Teilen-Menü offen war, kann sich nichts geändert haben. Gelöschtes trotzdem nicht zurückholen.
-  const da = liste.filter((w) => bestand.wuensche.some((x) => x.id === w.id)); await setze('wuensche', ...da.map((w) => ({ ...w, geteilt: Date.now() })));
-  behalte(); ton.gut(); schliesse(); wunschZu();
-  melde({ geteilt: 'Danke für deine Rückmeldung!', kopiert: 'Der Text ist kopiert. Füge ihn in eine Nachricht ein.', geladen: 'Die Datei liegt jetzt in deinen Downloads.' }[r], 4500);
+/** Wege zum Verschicken. WhatsApp und Mail gehen auch, wenn das Teilen-Menü auf einem Gerät nichts tut. */
+function sendeBlatt(liste) {
+  const text = wunschText(liste, profil.name), wege = sendeWege(text);
+  const weg = (name, tu) => knopf(name, async () => {
+    const r = await tu(); if (r === 'abgebrochen') return;
+    // Gelöschtes nicht zurückholen
+    const da = liste.filter((w) => bestand.wuensche.some((x) => x.id === w.id)); await setze('wuensche', ...da.map((w) => ({ ...w, geteilt: Date.now() })));
+    behalte(); schliesse(); wunschZu();
+    melde({ kopiert: 'Der Text ist kopiert. Füge ihn in eine Nachricht ein.', geladen: 'Die Datei liegt jetzt in deinen Downloads.' }[r] ?? 'Danke! Nicht angekommen? Unter „Gespeicherte Rückmeldungen“ kannst du es noch einmal senden.', 6000);
+  });
+  const name = `ackerlotse-feedback-${zeitName()}.txt`;
+  zeige(liste.length === 1 ? 'Rückmeldung senden' : `${liste.length} Rückmeldungen senden`, [
+    el('p', 'Schick sie an den, von dem du die App hast.'),
+    el('div.taten', wege.whatsapp && weg('WhatsApp', () => { window.open(wege.whatsapp, '_blank', 'noopener'); }), wege.mail && weg('Mail', () => { location.href = wege.mail; }),
+      navigator.share && weg('Andere App', () => teileText(text, name, 'Ackerlotse-Feedback')), weg('Text kopieren', () => kopiereText(text, name, 'Ackerlotse-Feedback'))),
+    el('h3', 'Das wird gesendet'), el('p.notiz', text),
+  ], [['Zurück', wuenscheBlatt]], { zu: wunschZu });
 }
 
 // ---- Was ist neu ----
