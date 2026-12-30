@@ -1,10 +1,10 @@
 // Alles bleibt auf dem Gerät, in IndexedDB. Zum schnellen Rechnen liegt eine Kopie im Speicher.
-const LAGER = ['felder', 'steine', 'fahrten', 'geraeumt']; // was in die Sicherung gehört. geraeumt: { id, am } je geräumtem Stein, damit er beim Austausch nicht wiederkommt
+const LAGER = ['felder', 'steine', 'fahrten', 'geraeumt', 'kategorien']; // was in die Sicherung gehört. geraeumt: { id, am } je geräumtem Stein, damit er beim Austausch nicht wiederkommt. kategorien: eigene, siehe arten.js. weg: gelöscht, der Name bleibt für alte Punkte
 const ALLE = [...LAGER, 'berichte'];
 let offen;
 function auf() {
   offen ??= new Promise((ja, nein) => {
-    const r = indexedDB.open('ackerlotse', 3);
+    const r = indexedDB.open('ackerlotse', 4);
     r.onupgradeneeded = () => { for (const l of ALLE) if (!r.result.objectStoreNames.contains(l)) r.result.createObjectStore(l, { keyPath: 'id' }); };
     r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ja(r.result); }; r.onerror = () => nein(r.error);
   });
@@ -14,7 +14,7 @@ async function tu(lager, art, arbeit) {
   const db = await auf();
   return new Promise((ja, nein) => { const t = db.transaction(lager, art), r = arbeit(t); t.oncomplete = () => ja(r?.result); t.onabort = t.onerror = () => nein(t.error); });
 }
-export const bestand = { felder: [], steine: [], fahrten: [], geraeumt: [], berichte: [] };
+export const bestand = { felder: [], steine: [], fahrten: [], geraeumt: [], kategorien: [], berichte: [] };
 let fehler = () => {};
 export const beiFehler = (f) => { fehler = f; };
 export const neueId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -40,7 +40,7 @@ export function pruefeSicherung(text) {
   const id = (x) => typeof x?.id === 'string';
   if (!d.felder?.every((f) => id(f) && typeof f.name === 'string' && f.teile?.length && f.teile.every((t) => t.length > 2 && t.every(punkt)))
     || !d.steine?.every((s) => id(s) && zahl(s.x) && zahl(s.y)) || !d.fahrten?.every((f) => id(f) && Array.isArray(f.weg) && f.weg.every(punkt))
-    || !(d.geraeumt ?? []).every((g) => id(g) && zahl(g.am))) throw new Error('Die Datei ist beschädigt');
+    || !(d.geraeumt ?? []).every((g) => id(g) && zahl(g.am)) || !(d.kategorien ?? []).every((k) => id(k) && typeof k.name === 'string' && k.name.trim())) throw new Error('Die Datei ist beschädigt');
   return d;
 }
 export async function spieleEin(text) {
@@ -50,8 +50,8 @@ export async function spieleEin(text) {
   return d;
 }
 /** Speichert das Ergebnis von mische() in einem Zug: entweder alles oder nichts. */
-export async function uebernimm({ steine, felder, geraeumt, entfernt }) {
-  const dazu = { steine, felder, geraeumt };
+export async function uebernimm({ steine, felder, geraeumt, kategorien, entfernt }) {
+  const dazu = { steine, felder, geraeumt, kategorien };
   await tu(Object.keys(dazu), 'readwrite', (t) => { for (const [l, dinge] of Object.entries(dazu)) for (const d of dinge) t.objectStore(l).put(d); for (const id of entfernt) t.objectStore('steine').delete(id); });
   for (const l of Object.keys(dazu)) bestand[l] = await tu(l, 'readonly', (t) => t.objectStore(l).getAll());
 }

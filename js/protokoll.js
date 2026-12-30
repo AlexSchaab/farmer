@@ -32,7 +32,7 @@ export function baueBericht(p, steine, jetzt = Date.now()) {
   return {
     id: neueId(), app: 'ackerlotse', typ: 'bericht', format: 1, am: jetzt, version: VERSION, art: p.art, notiz: '', dauer: jetzt - p.start, schritt: p.schritt,
     geraet: { kennung: navigator.userAgent, breite: globalThis.innerWidth, hoehe: globalThis.innerHeight, app: !!globalThis.matchMedia?.('(display-mode: standalone)').matches },
-    steine: nah.map((s) => ({ id: s.id, x: rund(s.x - mx), y: rund(s.y - my), n: s.n, art: s.art, am: s.am })),
+    steine: nah.map((s) => ({ id: s.id, x: rund(s.x - mx), y: rund(s.y - my), n: s.n, art: s.art, kat: s.kat, am: s.am })),
     ereignisse: p.ereignisse.map((e) => 'x' in e ? { ...e, x: rund(e.x - mx), y: rund(e.y - my) } : { ...e }), spalten: SPALTEN,
     kanaele: Object.fromEntries(Object.entries(kanaele).map(([k, z]) => [k, z.map((r) => r.join(',')).join(';')])),
   };

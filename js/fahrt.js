@@ -1,8 +1,10 @@
 // Eine Fahrt: Ort lesen, vor Steinen warnen, Steine merken, Fläche erkennen, Bahn zeichnen.
+import { art, auswahl, katVon, warnName } from './arten.js';
 import { bestand, neueId, setze, entferne } from './db.js';
 import { Erkennung } from './erkennung.js';
 import { drehung, hektar, voraus, weite } from './geo.js';
 import { el, knopf, melde, sprich, ton, wachBleiben, werte } from './kern.js';
+import { artKacheln } from './artwahl.js';
 import { teileMit } from './mitteilung.js';
 import { Warner } from './warner.js';
 
@@ -37,12 +39,13 @@ export class Fahrt {
     this.alarm = el('div.alarm', { hidden: true, role: 'alert' });
     this.steinKnopf = el('button.stein', { type: 'button', 'aria-label': 'Stein merken', onpointerdown: (e) => { e.preventDefault(); this.merke(); }, onkeydown: (e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.merke(); } } }, el('b', 'STEIN'), el('small', 'hier antippen'));
     this.streckenKnopf = knopf('', () => this.schalteStrecke(), 'neben'); this.streckenText();
+    this.anderesKnopf = knopf(['Etwas', el('br'), 'anderes'], () => this.waehle(), 'neben', { 'aria-haspopup': 'dialog' });
     this.zurueck = knopf('Rückgängig', () => this.nimmZurueck(), 'rueck'); this.zurueck.hidden = true;
     const lupe = (t, f, l) => knopf(t, () => { this.lupe = Math.max(.3, Math.min(3, this.lupe * f)); }, 'rund', { 'aria-label': l });
     this.amStein = knopf(['Ich stehe', el('br'), 'am Stein'], () => this.gleicheAb(), 'hilfsknopf'); this.amStein.hidden = true;
     this.hilfe = el(`div.hilfe${this.test === 'lenken' ? '.lenkt' : ''}`, this.amStein, knopf(['Hat nicht', el('br'), 'geklappt'], () => this.beiFehlschlag(), 'hilfsknopf'));
     this.sicht = el('div.fahrt', this.oben, this.alarm, el('div.lupe', lupe('+', 1.35, 'Näher'), lupe('−', 1 / 1.35, 'Weiter weg')), this.zurueck, this.hilfe,
-      this.test === 'lenken' && this.steuerfeld(), el('div.werkzeug', this.streckenKnopf, this.steinKnopf, knopf(['Fahrt', el('br'), 'beenden'], () => this.ende(), 'neben')));
+      this.test === 'lenken' && this.steuerfeld(), el('div.werkzeug', el('div.stapel', this.anderesKnopf, this.streckenKnopf), this.steinKnopf, knopf(['Fahrt', el('br'), 'beenden'], () => this.ende(), 'neben')));
     document.getElementById('app').replaceChildren(this.sicht);
   }
   steuerfeld() {
@@ -61,17 +64,32 @@ export class Fahrt {
     ton.gut(); melde(`Abgeglichen, die Position lag ${s[0].toFixed(1).replace('.', ',')} m daneben`);
   }
   werkOrt(l, zurueck = 0) { const p = l.kurs == null ? [l.x, l.y] : voraus([l.x, l.y], l.kurs, this.werte.versatz - (l.tempo || 0) * zurueck); return { x: p[0], y: p[1] }; }
-  merke() {
+  /** Ort des Mähwerks beim Tipp, etwas zurückgerechnet. null ohne brauchbares GPS */
+  tippOrt() {
+    const l = this.quelle.lage(Date.now()); if (!l || l.alter > 5000) { melde('Noch kein genauer Standort. Es ist nichts gemerkt.'); return null; }
+    return { ...this.werkOrt(l, this.test ? 0 : REAKTION), genau: l.genau };
+  }
+  /** Anderes als ein Stein: Der Ort steht mit dem ersten Tipp fest, ausgesucht wird beim Weiterfahren. */
+  waehle() {
+    const p = this.tippOrt(); if (!p) return;
+    this.schliesseWahl();
+    this.wahl = el('div.artwahl', { role: 'dialog', 'aria-label': 'Was ist hier?' }, el('div.wahlkopf', el('div', el('b', 'Was ist hier?'), el('span', 'Die Stelle ist festgehalten.')), knopf('×', () => this.schliesseWahl(), 'schliessen', { 'aria-label': 'Nichts merken' })),
+      artKacheln(auswahl().filter((a) => a.id !== 'stein'), (id) => { this.schliesseWahl(); this.merke(id, p); }));
+    this.sicht.append(this.wahl);
+  }
+  schliesseWahl() { const da = !!this.wahl; this.wahl?.remove(); this.wahl = null; return da; }
+  merke(kat = 'stein', ort = null) {
     const jetzt = Date.now(); if (jetzt - (this.letzterTipp ?? 0) < 350) return; this.letzterTipp = jetzt;
-    const l = this.quelle.lage(jetzt); if (!l || l.alter > 5000) { melde('Noch kein genauer Standort. Der Stein ist nicht gemerkt.'); return; }
-    const p = this.werkOrt(l, this.test ? 0 : REAKTION);
+    ort ??= this.tippOrt(); if (!ort) return;
+    const { genau, ...p } = ort, a = art(kat);
     // Derselbe Stein noch einmal getroffen: Ort mitteln, dann wird er mit jeder Mahd genauer.
-    const alt = this.steine.find((s) => s.art !== 'strecke' && !!s.test === !!this.test && Math.hypot(s.x - p.x, s.y - p.y) < 2.5);
+    const alt = this.steine.find((s) => s.art !== 'strecke' && katVon(s) === kat && !!s.test === !!this.test && Math.hypot(s.x - p.x, s.y - p.y) < 2.5);
     let stein;
     if (alt) { const n = alt.n ?? 1, k = Math.min(n, 5); stein = { ...alt, x: (alt.x * k + p.x) / (k + 1), y: (alt.y * k + p.y) / (k + 1), n: n + 1, zuletzt: jetzt }; this.rueck = () => setze('steine', alt); }
-    else { stein = { id: neueId(), ...p, r: 1, n: 1, am: jetzt, zuletzt: jetzt, genau: Math.round(l.genau * 10) / 10, ...(this.test && { test: true }) }; this.rueck = () => { this.gemerkt--; entferne('steine', stein.id); }; this.gemerkt++; }
-    setze('steine', stein); this.warner.gesagt.add(stein.id); this.protokoll?.sag('stein', { id: stein.id, x: p.x, y: p.y, n: stein.n });
-    ton.stein(); melde(alt ? `Stein bestätigt, schon ${stein.n}× getroffen` : 'Stein gemerkt'); this.zeigRueck();
+    else { stein = { id: neueId(), ...p, kat, r: a.r, n: 1, am: jetzt, zuletzt: jetzt, genau: Math.round(genau * 10) / 10, ...(this.test && { test: true }) }; this.rueck = () => { this.gemerkt--; entferne('steine', stein.id); }; this.gemerkt++; }
+    setze('steine', stein); this.warner.gesagt.add(stein.id); this.protokoll?.sag('stein', { id: stein.id, kat, x: p.x, y: p.y, n: stein.n });
+    ton.stein(); melde(alt ? `${a.name} bestätigt, schon ${stein.n}× ${kat === 'stein' ? 'getroffen' : 'gemerkt'}` : `${a.name} gemerkt`); this.zeigRueck();
+    if (kat !== 'stein') return;
     this.steinKnopf.classList.remove('treffer'); void this.steinKnopf.offsetWidth; this.steinKnopf.classList.add('treffer');
   }
   zeigRueck() { this.zurueck.hidden = false; clearTimeout(this.rueckUhr); this.rueckUhr = setTimeout(() => { this.zurueck.hidden = true; }, 7000); }
@@ -84,7 +102,7 @@ export class Fahrt {
   }
   streckenPunkt(l) {
     const p = this.werkOrt(l), z = this.strecke; if (z.letzter && Math.hypot(p.x - z.letzter.x, p.y - z.letzter.y) < 3) return;
-    z.letzter = p; const s = { id: neueId(), ...p, r: Math.max(1.5, this.werte.breite / 2), art: 'strecke', gruppe: z.gruppe, am: Date.now(), ...(this.test && { test: true }) };
+    z.letzter = p; const s = { id: neueId(), ...p, r: Math.max(1.5, this.werte.breite / 2), art: 'strecke', kat: 'stein', gruppe: z.gruppe, am: Date.now(), ...(this.test && { test: true }) };
     z.ids.push(s.id); this.warner.gesagt.add(s.id); setze('steine', s);
   }
 
@@ -126,9 +144,9 @@ export class Fahrt {
     const n = w?.naechster;
     this.sicht.classList.toggle('gefahr', !!n); this.alarm.hidden = !n; this.warnung = n ?? null;
     if (!n) { this.piep = null; this.alarmTeile = null; return; }
-    const m = Math.max(0, Math.round(n.weg)), viele = w.anzahl > 1 || n.stein.art === 'strecke';
+    const m = Math.max(0, Math.round(n.weg)), viele = w.anzahl > 1 || n.stein.art === 'strecke', kat = katVon(n.stein), name = warnName(kat, w.kats, viele);
     if (!this.alarmTeile) { this.alarmTeile = { m: el('b'), t: el('strong'), s: el('span'), i: el('i') }; const t = this.alarmTeile; this.alarm.replaceChildren(t.m, el('div', t.t, t.s), el('div.balken', t.i)); }
-    const t = this.alarmTeile; t.m.textContent = m ? `${m} m` : 'JETZT'; t.t.textContent = viele ? 'Achtung, Steine' : 'Achtung, Stein';
+    const t = this.alarmTeile; t.m.textContent = m ? `${m} m` : 'JETZT'; t.t.textContent = `Achtung, ${name}`;
     t.s.textContent = { links: '← eher links', rechts: 'eher rechts →', mitte: 'genau voraus' }[n.seite]; t.i.style.transform = `scaleX(${1 - Math.min(1, n.weg / w.vorlauf)})`;
     const jetzt = Date.now();
     if (w.neu) {
@@ -136,8 +154,8 @@ export class Fahrt {
       this.piep = jetzt + 900;
       if (jetzt - this.letzteSprache > 5000) {
         this.letzteSprache = jetzt; ton.warnung(); const seite = n.seite === 'mitte' ? '' : `, ${n.seite}`;
-        setTimeout(() => { if (!this.aus) sprich(`Achtung, ${viele ? 'Steine' : 'Stein'}! ${m > 4 ? `In ${m < 10 ? m : Math.round(m / 5) * 5} Metern` : 'Jetzt'}${seite}.`); }, 550);
-        teileMit('Achtung, Steine!', `Noch ${m} Meter${seite}. Mähwerk anheben.`, 'stein');
+        setTimeout(() => { if (!this.aus) sprich(`Achtung, ${name}! ${m > 4 ? `In ${m < 10 ? m : Math.round(m / 5) * 5} Metern` : 'Jetzt'}${seite}.`); }, 550);
+        teileMit(`Achtung, ${name}!`, `Noch ${m} Meter${seite}. ${art(kat).rat ?? 'Mähwerk anheben.'}`, 'stein');
       }
     } else if (this.piep && jetzt > this.piep && this.lage.tempo > 0) { ton.nah(); this.piep = jetzt + Math.max(220, Math.min(1500, n.weg * 70)); }
   }
@@ -148,7 +166,7 @@ export class Fahrt {
     const neu = [titel, zustand, art].join('|'); if (neu !== this.kopfAlt) { this.kopfAlt = neu; this.kopf.replaceChildren(el('b', titel), el(`span.gps.${art}`, zustand)); }
     const wert = (z, t) => el('span', el('b', z), t);
     const z = [((l?.tempo ?? 0) * 3.6).toFixed(1).replace('.', ','), hektar(this.meter * this.werte.breite), String(this.gemerkt)].join('|');
-    if (z !== this.zahlenAlt) { this.zahlenAlt = z; const [a, b, c] = z.split('|'); this.zahlen.replaceChildren(wert(a, 'km/h'), wert(b, 'gemäht'), wert(c, 'Steine')); }
+    if (z !== this.zahlenAlt) { this.zahlenAlt = z; const [a, b, c] = z.split('|'); this.zahlen.replaceChildren(wert(a, 'km/h'), wert(b, 'gemäht'), wert(c, 'gemerkt')); }
   }
 
   zeichne(zeit, d) {

@@ -8,6 +8,8 @@ import { Warner } from '../js/warner.js';
 import { Erkennung } from '../js/erkennung.js';
 import { blickrichtung, Koppler, Schrittzaehler } from '../js/schritte.js';
 import { baueBericht, Protokoll } from '../js/protokoll.js';
+import { art, auswahl, baueKategorie, warnName, zaehle } from '../js/arten.js';
+import { bestand } from '../js/db.js';
 import { lies, mische, packe } from '../js/austausch.js';
 import { pruefeSicherung } from '../js/db.js';
 import { jahr, licht, sauberesProfil, sonne, vorTagen } from '../js/hof.js';
@@ -172,4 +174,28 @@ test('Austausch: fremde Dateien werden geprüft', () => {
   for (const t of ['hallo', '{}', '{"app":"ackerlotse","typ":"bericht","format":1}', '{"app":"ackerlotse","format":2}', '{"app":"ackerlotse","format":1,"felder":[],"steine":[{"id":"a","x":"1","y":2}]}', '{"app":"ackerlotse","format":1,"felder":[{"id":"f","teile":[]}],"steine":[]}']) assert.throws(() => lies(t));
   const d = lies(JSON.stringify({ app: 'ackerlotse', typ: 'austausch', format: 1, felder: [], steine: [{ id: 'a', x: 1, y: 2, am: 9e15, boese: 1 }] }), 100);
   assert.deepEqual(d.steine, [{ id: 'a', x: 1, y: 2, r: 1, am: 100, n: 1, zuletzt: 100 }]);
+});
+
+test('Kategorien: ohne Angabe Stein, Unbekanntes bleibt Hindernis, eigene mit eindeutigem Namen', () => {
+  assert.equal(zaehle([{}, { kat: 'stein' }, { kat: 'kanaldeckel' }]), '2 Steine, 1 Kanaldeckel'); assert.equal(art('gibtsnicht').id, 'sonst');
+  const k = baueKategorie('  Vieh  tränke ', 'rot', null, 5); assert.deepEqual([k.id, k.name, k.farbe], ['eigen-vieh tränke', 'Vieh tränke', 'rot']);
+  try {
+    bestand.kategorien = [k]; assert.equal(auswahl()[1].name, 'Vieh tränke'); for (const n of ['vieh tränke', 'MAST', ' ']) assert.throws(() => baueKategorie(n, 'rot'));
+    bestand.kategorien = [baueKategorie('Tränke', 'rot', k, 6)]; assert.equal(bestand.kategorien[0].id, k.id); assert.notEqual(baueKategorie('Vieh tränke', 'rot', null, 7).id, k.id);
+    bestand.kategorien = [{ ...k, weg: true }]; assert.equal(art(k.id).name, 'Vieh tränke'); assert.equal(auswahl().length, 13); assert.equal(baueKategorie('Vieh tränke', 'rot').id, k.id);
+  } finally { bestand.kategorien = []; }
+});
+test('Warnung nennt, was kommt', () => {
+  const n = (...s) => { const w = new Warner().pruefe(lage(0), s, W); return warnName(w.naechster.stein.kat ?? 'stein', w.kats, w.anzahl > 1); }, p = (id, y, kat) => ({ id, x: 0, y, r: 1, kat });
+  assert.equal(n(p('a', 10)), 'Stein'); assert.equal(n(p('a', 10), p('b', 14, 'stein')), 'Steine'); assert.equal(n(p('a', 14), p('b', 10, 'mast')), 'Mast und mehr');
+});
+test('Austausch: Kategorien kommen mit und überleben ein Handy mit alter Version', () => {
+  const k = { id: 'eigen-tränke', name: 'Tränke', farbe: 'rot', am: 5, geaendert: 5 }, a = { ...leer(), steine: [st('d', 0, 10, { kat: 'kanaldeckel' }), st('e', 1, 10, { kat: k.id })], kategorien: [k] };
+  const m = mische({ ...leer(), steine: [st('s', 0, 9)], kategorien: [] }, lies(packe(a))); assert.deepEqual([m.zahlen.steineNeu, m.zahlen.katNeu, m.kategorien], [2, 1, [k]], 'Kanaldeckel und Stein daneben bleiben getrennt');
+  still(mische(a, lies(packe(a))).zahlen);
+  const ohne = (t) => ({ ...leer(), steine: [st('d', 0, t)] }); // Version 6 lässt kat weg
+  assert.equal(schicke(ohne(20), a).steine.find((s) => s.id === 'd').kat, 'kanaldeckel'); assert.equal(schicke(a, ohne(10)).steine.find((s) => s.id === 'd').kat, 'kanaldeckel');
+  assert.equal(schicke({ ...leer(), steine: [st('d', 0, 20, { kat: 'stein' })] }, a).steine.find((s) => s.id === 'd').kat, 'stein');
+  const boese = lies(JSON.stringify({ app: 'ackerlotse', typ: 'austausch', format: 1, felder: [], steine: [], kategorien: [{ id: 'stein', name: 'x' }, { id: 'eigen-a', name: 'A', farbe: 'url(x)', am: 1 }] }), 100);
+  assert.deepEqual(boese.kategorien, [{ id: 'eigen-a', name: 'A', farbe: 'blau', am: 1, geaendert: 1 }]);
 });

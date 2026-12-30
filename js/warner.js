@@ -13,7 +13,7 @@ export class Warner {
     const vorlauf = Math.max(abstand, (lage.tempo || 0) * sekunden);
     // GPS-Fehler verbreitert die Spur, aber begrenzt, sonst warnt jede Nachbarbahn.
     const spur = breite / 2 + Math.min(3, (lage.genau ?? 0) / 2);
-    let naechster = null, neu = false, anzahl = 0;
+    let naechster = null, neu = false, anzahl = 0; const kats = new Set();
     for (const s of steine) {
       const dx = s.x - wx, dy = s.y - wy;
       if (Math.abs(dx) > vorlauf * 1.6 + 10 || Math.abs(dy) > vorlauf * 1.6 + 10) { this.gesagt.delete(s.id); continue; }
@@ -22,11 +22,11 @@ export class Warner {
       // Erst wenn der Stein hinter uns liegt oder weit weg ist, darf er wieder warnen.
       if (vorn < -(r + 4) || Math.hypot(dx, dy) > vorlauf * 1.4 + r) { this.gesagt.delete(s.id); continue; }
       if (vorn < -r || vorn > vorlauf || Math.abs(seite) > spur + r) continue;
-      anzahl++;
+      anzahl++; kats.add(s.kat ?? 'stein');
       const weg = Math.max(0, vorn - r);
       if (!naechster || weg < naechster.weg) naechster = { stein: s, weg, seite: seite < -breite / 5 ? 'links' : seite > breite / 5 ? 'rechts' : 'mitte' };
       if (!this.gesagt.has(s.id)) { this.gesagt.add(s.id); neu = true; }
     }
-    return { naechster, neu, anzahl, vorlauf, werk: [wx, wy] };
+    return { naechster, neu, anzahl, kats, vorlauf, werk: [wx, wy] };
   }
 }
