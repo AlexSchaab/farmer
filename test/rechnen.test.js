@@ -231,6 +231,7 @@ test('Austausch: Landwirte kommen ohne Notiz mit, die Zuordnung überlebt ein Ha
   assert.equal(von(a.felder[0], f(1, { geaendert: 9 })), k.id, 'alte Version ändert die Fläche'); assert.equal(von(f(1), a.felder[0]), k.id, 'war noch nicht zugeordnet');
   assert.equal(von(a.felder[0], f(1, { geaendert: 9, landwirt: null })), null, 'bewusst zurück zum eigenen Hof'); assert.equal(von(f(1, { landwirt: null }), a.felder[0]), null);
   assert.deepEqual(mische({ ...leer(), landwirte: [k] }, lies(packe({ ...leer(), landwirte: [{ ...k, name: 'Karl M.', notiz: 'x', geaendert: 9 }] }))).landwirte, [{ ...k, name: 'Karl M.', geaendert: 9 }], 'eigene Notiz bleibt');
+});
 test('Geräte: Maße vom Handy aus, vorn, hinten, seitlich und zwischen den Achsen', () => {
   const t = { vorn: 3, hinten: 1.5, breite: 2.4, handy: .4 }, g = (dazu) => ({ ...neuesGeraet('frontmaehwerk', 'g'), breite: 3, laenge: 1, seite: 0, ...dazu });
   const ort = (x, kurs) => { const o = geraetOrt({ x: 100, y: 200, kurs }, masse(t, x)); return [o.x, o.y].map((v) => Math.round((v) * 100) / 100); };
