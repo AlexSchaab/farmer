@@ -22,6 +22,7 @@ const rausch = (s) => s * Math.sqrt(-2 * Math.log(zufall())) * Math.cos(2 * Math
 
 import { NEUES, seit } from '../js/neues.js';
 import { VERSION } from '../js/version.js';
+import { anleitung, umgebung } from '../js/rechte.js';
 import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon } from '../js/landwirte.js';
 import { geraet, nochOffen, wunschText } from '../js/wuensche.js';
 
@@ -260,4 +261,10 @@ test('Geräte: jede Art ist vollständig, Gespeichertes wird geprüft, alte Eins
 test('Warnung: seitliches Gerät warnt nur in seiner Spur, Masten auch vor dem Traktor', () => {
   const m = { ...masse({ vorn: 3, hinten: 1.5, breite: 2.4, handy: 0 }, { ...neuesGeraet('boeschung', 'b'), breite: 1.6, laenge: 1, seite: 4 }), abstand: 25, sekunden: 6 }, w = (x, y, kat) => new Warner().pruefe({ ...lage(0), genau: 0 }, [{ id: 'a', x, y, r: 1, kat }], m).naechster;
   assert.equal(w(4, 10).weg, 11.5); assert.equal(w(0, 10), null, 'Stein unter dem Traktor trifft das Gerät nicht'); assert.equal(w(0, 10, 'mast').weg, 6, 'ab der Traktorfront'); assert.equal(w(0, 1, 'mast'), null); assert.ok(w(4, 0, 'mast'), 'am Traktor vorbei, das Gerät kommt noch');
+});
+test('Rechte: Gerät richtig erkannt, jede Anleitung vollständig', () => {
+  const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', droid = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36';
+  assert.deepEqual(umgebung(ios, 5, true), { system: 'iphone', app: true, browser: 'safari' }); assert.deepEqual(umgebung(droid, 5, false), { system: 'android', app: false, browser: 'chrome' });
+  assert.equal(umgebung('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', 5, true).system, 'iphone', 'iPad'); assert.equal(umgebung(droid.replace('Chrome/', 'SamsungBrowser/28.0 Chrome/'), 5, true).browser, 'anderer');
+  for (const r of ['standort', 'mitteilungen', 'bewegung']) for (const system of ['iphone', 'android', 'rechner']) for (const browser of ['safari', 'chrome', 'anderer']) for (const app of [true, false]) { const a = anleitung(r, { system, browser, app }, 'hof.example'); assert.ok(a.schritte.length >= 3 && !/undefined/.test(a.schritte.join()), `${r} ${system}`); }
 });

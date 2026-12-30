@@ -20,6 +20,8 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 
 **Fehlerbericht:** „Hat nicht geklappt“ hält die Messwerte fest (`js/protokoll.js`), teilen geht sofort oder später unter Einstellungen. `node werkstatt/bericht.mjs datei.txt` fasst die Datei zusammen und spielt einen Küchentest mit dem aktuellen Rechenweg nach. Berichte einer echten Fahrt enthalten Standorte und gehören nicht in dieses öffentliche Repository, auch nicht in Issues.
 
+**Abgelehnte Rechte:** Eine Web-App kann die Einstellungen des Handys nicht öffnen. `js/rechteblatt.js` lässt deshalb zuerst das Handy selbst noch einmal fragen und zeigt sonst eine Anleitung passend zum Gerät. Chrome ab Version 144 bringt dafür den Knopf `<geolocation>` mit, der auch nach einem Nein fragt. Das iPhone fragt nach dem ersten Nein erneut, nach mehreren eine Zeit lang nicht mehr, bei den Bewegungssensoren erst nach einem Neustart der App.
+
 **Wünsche und Feedback:** Die Startseite und die Einstellungen führen zu „Was wünschst du dir?“ (`js/wuensche.js`). Einträge liegen in `wuensche`, sind Teil der Sicherung und gehen als lesbarer Text über das Teilen-Menü raus, einzeln oder gesammelt. Einen festen Empfänger gibt es nicht, weil App und Repository öffentlich sind.
 
 ## Neue Version veröffentlichen
@@ -44,6 +46,7 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/landwirte.js`: Landwirte und wem welche Fläche gehört
 - `js/arten.js`: Kategorien, `js/artwahl.js`: Zeichen, Kacheln und Farbwahl dazu
 - `js/mitteilung.js`, `js/update.js`, `sw.js`, `stempel.mjs`: Mitteilungen, Offline-Betrieb, Updates
+- `js/rechteblatt.js`: abgelehnte Rechte noch einmal erfragen oder den Weg in die Einstellungen zeigen, `js/rechte.js`: die Anleitungen je Gerät
 - `js/austausch.js`: Steine und Flächen packen, prüfen, zusammenführen, `js/datei.js`: Teilen-Menü oder Download
 - `js/teilen.js`: QR-Code und Link zum Weitergeben, fest auf `https://alexschaab.github.io/farmer/`
 - `daten/gebiet.json`: Karte und vorerkannte Felder, gebaut von `werkstatt/gebiet.py`

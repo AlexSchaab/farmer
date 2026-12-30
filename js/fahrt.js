@@ -15,13 +15,14 @@ const REAKTION = 1; // s: So lange braucht man vom Rumms bis zum Tipp
 /**
  * quelle: Ortung mit lage() und stopp(). test: null, 'schritte' oder 'lenken'.
  * protokoll: schreibt mit, was passiert. beiFehlschlag(): „Hat nicht geklappt“ angetippt
+ * beiVerboten(): auf „Standort erlauben“ getippt
  * landwirt: Landwirt, für den gefahren wird, null für den eigenen Hof. Gewarnt wird immer vor allem, egal wem die Fläche gehört.
  * geraet, masse: womit gefahren wird, siehe masse() in geraete.js. Gilt für die ganze Fahrt.
  * beiFeld(feld): auf eine eingetragene Fläche gefahren. beiVorschlag(v), beiRunde(ring): neue Fläche erkannt. beiEnde(bilanz)
  */
 export class Fahrt {
-  constructor({ karte, quelle, test = null, feld = null, landwirt = null, vorschlag, beiFeld, beiVorschlag, beiRunde, beiEnde, protokoll, beiFehlschlag, geraet = null, masse = null }) {
-    Object.assign(this, { karte, quelle, test, feld, landwirt, beiFeld, beiEnde, beiVorschlag, beiRunde, protokoll, beiFehlschlag, geraet, masse: test ? TEST : masse });
+  constructor({ karte, quelle, test = null, feld = null, landwirt = null, vorschlag, beiFeld, beiVorschlag, beiRunde, beiEnde, protokoll, beiFehlschlag, beiVerboten, geraet = null, masse = null }) {
+    Object.assign(this, { karte, quelle, test, feld, landwirt, beiFeld, beiEnde, beiVorschlag, beiRunde, protokoll, beiFehlschlag, beiVerboten, geraet, masse: test ? TEST : masse });
     this.nachlauf = new Nachlauf(); this.bahn = []; this.getan = geraet ? getan(geraet) : 'befahren';
     this.warner = new Warner(); this.weg = []; this.meter = 0; this.gemerkt = 0; this.lupe = 1; this.strecke = null; this.warnung = null; this.letzteSprache = 0;
     this.id = neueId(); this.start = Date.now(); this.gesichert = Date.now();
@@ -170,9 +171,9 @@ export class Fahrt {
   }
   zeigeLage(l) {
     const titel = this.test ? 'Küchentest' : this.feld?.name ?? 'Unbekannte Fläche';
-    const g = this.quelle.grob, zustand = this.test ? (this.test === 'schritte' ? `${this.quelle.schritte} Schritte` : 'Virtueller Schlepper') : this.ohneOrt ? (g ? `GPS noch ungenau, ±${Math.round(g)} m` : 'Warte auf GPS …') : `GPS ±${Math.max(1, Math.round(l.genau))} m`;
+    const g = this.quelle.grob, zustand = this.test ? (this.test === 'schritte' ? `${this.quelle.schritte} Schritte` : 'Virtueller Schlepper') : this.ohneOrt ? this.quelle.verboten ? 'Standort erlauben' : (g ? `GPS noch ungenau, ±${Math.round(g)} m` : 'Warte auf GPS …') : `GPS ±${Math.max(1, Math.round(l.genau))} m`;
     const art = this.test ? 'gut' : this.ohneOrt ? 'schlecht' : l.genau <= 5 ? 'gut' : l.genau <= 12 ? 'mittel' : 'schlecht';
-    const wem = this.landwirt?.name, neu = [titel, zustand, art, wem].join('|'); if (neu !== this.kopfAlt) { this.kopfAlt = neu; this.kopf.replaceChildren(el('b', titel), ...(wem ? [el('span.fuer', `für ${wem}`)] : []), el(`span.gps.${art}`, zustand)); }
+    const wem = this.landwirt?.name, neu = [titel, zustand, art, wem].join('|'); if (neu !== this.kopfAlt) { this.kopfAlt = neu; this.kopf.replaceChildren(el('b', titel), ...(wem ? [el('span.fuer', `für ${wem}`)] : []), !this.test && this.ohneOrt && this.quelle.verboten ? knopf(zustand, () => this.beiVerboten(), `gps ${art} sperre`) : el(`span.gps.${art}`, zustand)); }
     const wert = (z, t) => el('span', el('b', z), t);
     const z = [((l?.tempo ?? 0) * 3.6).toFixed(1).replace('.', ','), hektar(this.meter * this.masse.flaeche), String(this.gemerkt)].join('|');
     if (z !== this.zahlenAlt) { this.zahlenAlt = z; const [a, b, c] = z.split('|'); this.zahlen.replaceChildren(wert(a, 'km/h'), wert(b, this.getan), wert(c, 'gemerkt')); }
