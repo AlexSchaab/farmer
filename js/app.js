@@ -7,6 +7,7 @@ import { jahr, sauberesProfil } from './hof.js';
 import { audio, el, knopf, melde, speicher, stelle, ton, werte } from './kern.js';
 import { erlaube, stand, teileMit } from './mitteilung.js';
 import { gps } from './ortung.js';
+import { baueBericht, Protokoll, teileBericht } from './protokoll.js';
 import { lenkOrtung, schrittOrtung, sensorenErlaubt } from './schritte.js';
 import { fellWahl, flaechenKarte, jahresBand, kopf, startseite } from './start.js';
 import { teilen } from './teilen.js';
@@ -227,8 +228,9 @@ function losfahren(f = null) {
   zurKarte(); audio(); schliesse(); hausStopp(); app.replaceChildren();
   if (stand() === 'default' && !speicher.lies('mitteilungGefragt', false)) { speicher.setze('mitteilungGefragt', true); erlaube(); }
   behalte();
+  const protokoll = new Protokoll({ art: 'fahrt', minuten: 60 });
   fahrt = new Fahrt({
-    karte, quelle: gps(gpsMeldung), feld: null, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
+    karte, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), feld: null, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
     beiVorschlag: (v) => { ton.gut(); frage(`Neue Fläche: ${ART[v.art]}, ${hektar(flaeche(v.ring))}`, 'Du fährst gerade auf einem Feld, das noch nicht eingetragen ist.', [v.ring]); },
     beiRunde: (ring) => { ton.gut(); frage(`Runde geschlossen: ${hektar(flaeche(ring))}`, 'Du hast eine Fläche umfahren, die noch nicht eingetragen ist.', [ring]); },
   });
@@ -244,15 +246,35 @@ function frage(titel, text, teile) {
 }
 function bilanz(b) {
   haus(); if (b.ort) { karte.mitte = [b.ort.x, b.ort.y]; karte.s = 1.5; karte.neu(); }
+  const schon = berichte().find((x) => x.am >= b.protokoll.start); // aus dieser Fahrt schon festgehalten
+  const klage = schon ? ['Bericht teilen', () => berichtBlatt(schon)] : ['Hat nicht geklappt', async () => { await fehlschlag(b.protokoll); berichtBlatt(berichte()[0]); }];
   const min = Math.max(1, Math.round(b.dauer / 60_000)), wert = (z, t) => el('span', el('b', z), t);
   if (b.test) {
     const test = bestand.steine.filter((s) => s.test);
-    zeige('Test beendet', el('p', test.length ? `Teststeine auf der Karte: ${test.length}. Sie erscheinen nur im Küchentest, nie bei einer echten Fahrt.` : 'Es liegen keine Teststeine.'), [['Nochmal', () => kuechenBlatt(b.feld), 'haupt'], ...(test.length ? [['Teststeine löschen', async () => { await entferne('steine', ...test.map((s) => s.id)); schliesse(); melde('Teststeine gelöscht'); }]] : []), ['Fertig', schliesse]]);
+    zeige('Test beendet', el('p', test.length ? `Teststeine auf der Karte: ${test.length}. Sie erscheinen nur im Küchentest, nie bei einer echten Fahrt.` : 'Es liegen keine Teststeine.'), [['Nochmal', () => kuechenBlatt(b.feld), 'haupt'], ...(test.length ? [['Teststeine löschen', async () => { await entferne('steine', ...test.map((s) => s.id)); schliesse(); melde('Teststeine gelöscht'); }]] : []), klage, ['Fertig', schliesse]]);
     return;
   }
   const f = b.feld && bestand.felder.find((x) => x.id === b.feld.id);
-  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), 'gemäht, grob'), wert(String(b.steine), 'neue Steine'), wert(`${min} min`, 'Dauer')), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : [])]);
+  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), 'gemäht, grob'), wert(String(b.steine), 'neue Steine'), wert(`${min} min`, 'Dauer')), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), klage]);
 }
+
+// ---- „Hat nicht geklappt“ ----
+/** Hält den Stand sofort fest. Beim echten Fahren bleibt es bei einem Tipp, teilen geht danach. */
+async function fehlschlag(protokoll) {
+  const b = baueBericht(protokoll, bestand.steine); await setze('berichte', b);
+  const alt = [...bestand.berichte].sort((x, y) => y.am - x.am).slice(10); if (alt.length) await entferne('berichte', ...alt.map((x) => x.id));
+  ton.gut(); if (!fahrt || !fahrt.test) { melde('Festgehalten. Nach der Fahrt kannst du den Bericht teilen.', 4500); return; }
+  const box = el('div.frage', { role: 'alertdialog', 'aria-label': 'Fehlerbericht' }, el('div', el('b', 'Festgehalten'), el('span', 'Die Messdaten sind gespeichert. Schick sie jetzt weiter oder später über die Einstellungen.')), el('div.reihe', knopf('Weiter testen', () => box.remove(), 'glas'), knopf('Bericht teilen', () => { box.remove(); fahrt?.ende(); berichtBlatt(b); }, 'haupt')));
+  app.querySelector('.frage')?.remove(); app.querySelector('.fahrt')?.append(box);
+}
+function berichtBlatt(b) {
+  const text = el('textarea', { rows: '3', maxlength: '600', placeholder: 'Zum Beispiel: Stein war nach fünfmal hin und her weg', 'aria-label': 'Was ist passiert?' }); text.value = b.notiz ?? '';
+  const merke = () => { if (text.value !== b.notiz) { b = { ...b, notiz: text.value }; setze('berichte', b); } };
+  zeige('Was hat nicht geklappt?', [text, el('p.matt', b.art === 'fahrt' ? 'Die Datei enthält deinen gefahrenen Weg, die Steine in der Nähe, GPS-Messwerte und das Handymodell. Schick sie nur Leuten, die das sehen dürfen.' : 'Die Datei enthält Bewegungsdaten, Teststeine und das Handymodell, aber keinen echten Standort.')],
+    [['Bericht teilen', async () => { merke(); const r = await teileBericht(b); if (r === 'geladen') melde('Die Datei liegt jetzt in deinen Downloads.', 4500); }, 'haupt'], ['Löschen', async () => { blatt.zu = null; await entferne('berichte', b.id); schliesse(); melde('Bericht gelöscht'); }, 'rot']], { zu: merke });
+}
+const berichtZeile = (b) => knopf([el('b', b.art === 'fahrt' ? 'Fahrt' : 'Küchentest'), el('span', new Date(b.am).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))], () => berichtBlatt(b));
+const berichte = () => [...bestand.berichte].sort((a, b) => b.am - a.am);
 
 // ---- Küchentest ----
 function kuechenWahl() {
@@ -263,8 +285,8 @@ function kuechenWahl() {
 function kuechenBlatt(f) {
   const stufen = el('div.wahl', { role: 'group', 'aria-label': 'Meter je Schritt' }, [2, 3.5, 6].map((m) => { const k = knopf(`${String(m).replace('.', ',')} m`, () => { stelle('schritt', m); for (const x of stufen.children) x.setAttribute('aria-pressed', x === k); }, '', { 'aria-pressed': werte.schritt === m }); return k; }));
   zeige('Küchentest', [
-    el('p', `Du stehst virtuell mitten auf „${f.name}“. Drinnen ist GPS viel zu ungenau, deshalb zählt die App deine Schritte und nutzt den Kompass.`),
-    el('ol', el('li', 'Handy flach vor dich halten, oben zeigt nach vorn.'), el('li', 'Ein paar Schritte gehen und auf STEIN tippen.'), el('li', 'Weggehen, umdrehen, wieder darauf zugehen: Die App warnt.')),
+    el('p', `Du stehst virtuell mitten auf „${f.name}“. Drinnen ist GPS viel zu ungenau, deshalb zählt die App deine Schritte und misst mit Kreisel, Neigung und Kompass, wohin du dich drehst.`),
+    el('ol', el('li', 'Handy flach vor dich halten, oben zeigt nach vorn.'), el('li', 'Ein paar Schritte gehen und auf STEIN tippen.'), el('li', 'Weggehen, umdrehen, wieder darauf zugehen: Die App warnt.'), el('li', 'Passt die Stelle nach vielen Schritten nicht mehr, stell dich auf den Stein und tippe „Ich stehe am Stein“.')),
     el('label.zeile', '1 Schritt zählt als', stufen), el('p.matt', 'Gewarnt wird im Test ab 12 m vor dem Stein.'),
   ], [['Mit Schritten gehen', () => kueche(f, 'schritte'), 'haupt'], ['Mit dem Finger lenken', () => kueche(f, 'lenken')]]);
 }
@@ -273,7 +295,10 @@ async function kueche(f, art) {
   if (!await erlaubt) { melde('Ohne Bewegungssensoren geht nur „Mit dem Finger lenken“.', 5000); return; }
   zurKarte(); schliesse(); hausStopp(); app.replaceChildren();
   const mitte = innenpunkt(f.teile.reduce((a, b) => flaeche(b) > flaeche(a) ? b : a));
-  const quelle = art === 'schritte' ? schrittOrtung(mitte, werte.schritt) : lenkOrtung(mitte), diese = fahrt = new Fahrt({ karte, quelle, test: art, feld: f, vorschlag: () => null, beiEnde: bilanz });
+  const protokoll = new Protokoll({ art, minuten: 6, mitte, schritt: werte.schritt });
+  const quelle = art === 'schritte' ? schrittOrtung(mitte, werte.schritt, protokoll) : lenkOrtung(mitte), diese = fahrt = new Fahrt({ karte, quelle, test: art, feld: f, vorschlag: () => null, beiEnde: bilanz, protokoll, beiFehlschlag: () => fehlschlag(protokoll) });
+  // GPS läuft nur zum Vergleich ins Protokoll mit und nur, wenn der Standort schon erlaubt ist. Für den Ort zählt es drinnen nicht.
+  if (art === 'schritte' && standortFrei) { const g = gps(() => {}, protokoll), halt = quelle.stopp; quelle.stopp = () => { g.stopp(); halt(); }; }
   if (art === 'schritte') setTimeout(() => { if (fahrt !== diese || quelle.daten) return; diese.ende(); kuechenBlatt(f); melde('Dieses Gerät meldet keine Bewegung. Nimm „Mit dem Finger lenken“.', 6000); }, 3000);
 }
 
@@ -295,6 +320,7 @@ function einstellungen() {
     el('h3', 'Darstellung'), thema,
     el('h3', 'App'), installHilfe(), such, el('p.matt', `Version ${VERSION}. Neue Versionen lädt die App von selbst und startet nie während einer Fahrt neu.`),
     el('h3', 'App teilen'), teilen(),
+    el('h3', 'Fehlerberichte'), bestand.berichte.length ? el('div.liste', berichte().map(berichtZeile)) : el('p.matt', 'Noch keine. Tippe beim Fahren oder im Küchentest auf „Hat nicht geklappt“, dann hält die App die Messdaten zum Teilen fest.'),
     el('h3', 'Daten'), el('div.taten', knopf('Alles sichern', sichere), knopf('Sicherung einlesen', () => datei.click())), datei,
     el('p.matt', 'Flächen, Steine und Fahrten liegen nur auf diesem Gerät. Beim Luftbild sieht der Kartendienst des Landes, welchen Ausschnitt du lädst.'),
     el('h3', 'Quellen'), el('p.matt', 'Karte: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Feldgrenzen: Fields of The World 2025, Taylor Geospatial und Microsoft (CC BY 4.0), bearbeitet. Luftbild: © GeoBasis-DE / LVermGeoRP, dl-de/by-2-0.'),
