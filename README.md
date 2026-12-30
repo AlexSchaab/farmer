@@ -27,6 +27,7 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/schritte.js`: Küchentest, `js/karte.js`: zeichnet die Karte, `js/geo.js`: Geometrie in Metern
 - `js/db.js`: IndexedDB mit `felder`, `steine`, `fahrten`, dazu Sicherung als Datei
 - `js/mitteilung.js`, `js/update.js`, `sw.js`, `stempel.mjs`: Mitteilungen, Offline-Betrieb, Updates
+- `js/teilen.js`: QR-Code und Link zum Weitergeben, fest auf `https://alexschaab.github.io/farmer/`
 - `daten/gebiet.json`: Karte und vorerkannte Felder, gebaut von `werkstatt/gebiet.py`
 
 ## Startgebiet

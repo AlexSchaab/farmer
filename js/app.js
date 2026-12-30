@@ -7,6 +7,7 @@ import { audio, el, knopf, melde, speicher, stelle, ton, werte } from './kern.js
 import { erlaube, stand, teileMit } from './mitteilung.js';
 import { gps } from './ortung.js';
 import { lenkOrtung, schrittOrtung, sensorenErlaubt } from './schritte.js';
+import { teilen } from './teilen.js';
 import { wacheUpdates } from './update.js';
 import { NEU, VERSION } from './version.js';
 
@@ -254,6 +255,7 @@ function einstellungen() {
     el('h3', 'Mitteilungen'), mitteilungZeile(),
     el('h3', 'Darstellung'), thema,
     el('h3', 'App'), installHilfe(), such, el('p.matt', `Version ${VERSION}. Neue Versionen lädt die App von selbst und startet nie während einer Fahrt neu.`),
+    el('h3', 'App teilen'), teilen(),
     el('h3', 'Daten'), el('div.taten', knopf('Alles sichern', sichere), knopf('Sicherung einlesen', () => datei.click())), datei,
     el('p.matt', 'Flächen, Steine und Fahrten liegen nur auf diesem Gerät. Beim Luftbild sieht der Kartendienst des Landes, welchen Ausschnitt du lädst.'),
     el('h3', 'Quellen'), el('p.matt', 'Karte: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Feldgrenzen: Fields of The World 2025, Taylor Geospatial und Microsoft (CC BY 4.0), bearbeitet. Luftbild: © GeoBasis-DE / LVermGeoRP, dl-de/by-2-0.'),

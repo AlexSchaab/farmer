@@ -53,6 +53,7 @@ button{transition:transform .12s var(--raus)}
 .inhalt .gross{font-size:32px;font-weight:800;font-stretch:110%;line-height:1.1}
 .inhalt>button,.taten button,.inhalt>div:not([class])>button{min-height:46px;border-radius:14px;padding:6px 16px;background:var(--glas2);font-weight:650}
 .taten{display:flex;flex-wrap:wrap;gap:8px}.taten button{flex:1 1 auto}
+.teilen{display:grid;gap:10px}.teilen svg{display:block;width:min(100%,230px);margin:auto;border-radius:16px}.teilen button{min-height:46px;border-radius:14px;padding:6px 16px;background:var(--glas2);font-weight:650}
 .kasten .rot{color:var(--rot)}
 footer{display:flex;flex-wrap:wrap;gap:10px;padding:8px 20px calc(18px + var(--unten))}
 footer button{flex:1 1 40%;min-height:54px;border-radius:16px;padding:8px 14px;font-weight:700;line-height:1.2;background:var(--glas2)}
