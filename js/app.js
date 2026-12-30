@@ -22,7 +22,7 @@ import { baueBericht, Protokoll, teileBericht } from './protokoll.js';
 import { lenkOrtung, schrittOrtung, sensorenErlaubt } from './schritte.js';
 import { flaechenKarte, jahresBand, kopf, startseite } from './start.js';
 import { teilen } from './teilen.js';
-import { erklaerung, merker, nieKnopf, tipp } from './tipps.js';
+import { erklaerung, merker, nieKnopf, tipp as tippKasten } from './tipps.js';
 import { wacheUpdates } from './update.js';
 import { VERSION } from './version.js';
 import { nochOffen, WUNSCHARTEN, wunschArt, wunschText } from './wuensche.js';
@@ -163,7 +163,7 @@ function profilBlatt() {
 function haus() {
   zurKarte();
   fahrt = null; zeichnung = null; modus = null;
-  const leer = !bestand.felder.length, hinweis = fuer ? null : tipp(leer ? 'karteLeer' : 'karte', { verstanden: true, danach: haus });
+  const leer = !bestand.felder.length, hinweis = fuer ? null : tippKasten(leer ? 'karteLeer' : 'karte', { verstanden: true, danach: haus });
   app.replaceChildren(el('div.haus',
     el('div.kopfleiste', knopf(bild('start'), start, 'rund', { 'aria-label': 'Zur Startseite' }), el('div.marke', el('b', fuer ? `Für ${fuer.name}` : 'Ackerlotse'), el('span', fuer ? 'Tippe auf der Karte auf die Fläche' : leer ? 'Tippe auf der Karte auf dein Feld' : `${bestand.felder.length} ${bestand.felder.length === 1 ? 'Fläche' : 'Flächen'}, ${anzahl(echteSteine().length)}`))),
     el('div.leiste', randKnopf('ort', 'Wo bin ich', findeMich), randKnopf('luft', 'Luftbild', schalteLuft, werte.luftbild ? ' an' : '', { 'aria-pressed': werte.luftbild }), randKnopf('hilfe', 'Hilfe', hilfeBlatt), randKnopf('mehr', 'Mehr', einstellungen, '', { 'aria-label': 'Mehr, Einstellungen' })),
@@ -243,7 +243,7 @@ function feldBlatt(f) {
     el('div.kacheln', el('span', el('b', hektar(qmVon(f))), 'Größe'), el('span', el('b', String(n)), n === 1 ? 'Hindernis' : 'Hindernisse'), el('span', el('b', String(strecken)), strecken === 1 ? 'Strecke' : 'Strecken')),
     besitzer(f) && el('p', `Gehört zu ${besitzer(f).name}`),
     n > 0 && el('p', zaehle(einzeln)),
-    tipp('flaeche'),
+    tippKasten('flaeche'),
     el('p.matt', f.zuletzt ? `Zuletzt befahren am ${datum(f.zuletzt)}` : 'Noch nicht befahren'),
     el('div.taten', knopf('Hindernisse von Hand setzen', () => steineSetzen(f)), knopf('Grenze anpassen', () => zeichneNeu(f)), knopf('Teilfläche dazunehmen', () => teilDazu(f)), knopf('Umbenennen', () => benenne(f.teile, { feld: f })), knopf(besitzer(f) ? 'Landwirt ändern' : 'Landwirt zuordnen', () => landWahl('Wem gehört die Fläche?', (l) => ordneZu(f, l), besitzer(f)?.id ?? null)), knopf('Löschen', () => loescheFeld(f), 'rot')),
   ], [['Hier losfahren', () => losfahren(f), 'haupt'], ['Küchentest', () => kuechenBlatt(f)]], { offen: true });
@@ -296,7 +296,7 @@ function liste() {
 
 // ---- Werkzeuge auf der Karte ----
 /** hinweis: Kennung aus TIPPS */
-function werkzeug(text, hinweis, ...knoepfe) { schliesse(); app.replaceChildren(el('div.haus', el('div.marke.lang', text), el('div.leiste', randKnopf('luft', 'Luftbild', () => { stelle('luftbild', !werte.luftbild); karte.luftbild = werte.luftbild; karte.neu(); })), el('div.fuss', hinweis && tipp(hinweis, { verstanden: true }), el('div.reihe', knoepfe)))); karte.neu(); }
+function werkzeug(text, hinweis, ...knoepfe) { schliesse(); app.replaceChildren(el('div.haus', el('div.marke.lang', text), el('div.leiste', randKnopf('luft', 'Luftbild', () => { stelle('luftbild', !werte.luftbild); karte.luftbild = werte.luftbild; karte.neu(); })), el('div.fuss', hinweis && tippKasten(hinweis, { verstanden: true }), el('div.reihe', knoepfe)))); karte.neu(); }
 function steineSetzen(f) { modus = { art: 'stein', kat: 'stein', liste: [] }; karte.zeige(grenzen(f.teile), [90, 30, 130, 30], 6); setzLeiste(f); }
 function setzLeiste(f) {
   const a = art(modus.kat);
@@ -359,7 +359,7 @@ function vorFahrt(l, f = null) {
     el('li', 'Stell den Ton laut, damit du die Warnung hörst.'),
     el('li', `Dran ist: ${geraetText()}. ${geprueft() ? 'Stimmt das?' : 'Die Maße sind noch nicht nachgemessen, die Warnung kann etwas zu früh oder zu spät kommen.'}`),
     fragt.length > 0 && el('li', `Gleich fragt dein Handy nach ${fragt.join(' und ')}. Tippe auf „Erlauben“. ${standortFrei ? '' : 'Ohne Standort kann die App nicht warnen.'}`),
-    el('li', 'Lass die App während der Fahrt offen.')), nieKnopf('vorFahrt', stand2, () => fahre(l, f))],
+    el('li', 'Lass die App während der Fahrt offen.')), nieKnopf('vorFahrt', stand2, () => fahre(l, f), 'Losfahren und nicht mehr zeigen')],
   [['Losfahren', () => fahre(l, f), 'haupt'], [geprueft() ? 'Anderes Gerät' : 'Gerät und Maße', geraeteBlatt]]);
 }
 function fahre(l, f = null) {
@@ -373,7 +373,7 @@ function fahre(l, f = null) {
     beiVorschlag: (v) => { ton.gut(); frage(`Neue Fläche: ${ART[v.art]}, ${hektar(flaeche(v.ring))}`, 'Du fährst gerade auf einem Feld, das noch nicht eingetragen ist.', [v.ring]); },
     beiRunde: (ring) => { ton.gut(); frage(`Runde geschlossen: ${hektar(flaeche(ring))}`, 'Du hast eine Fläche umfahren, die noch nicht eingetragen ist.', [ring]); },
   });
-  melde(`${geraetText()}. ${geprueft() ? '' : 'Die Maße sind noch nicht nachgemessen. '}${f ? `„${f.name}“ wird erkannt, sobald du drauf bist.` : 'Gute Fahrt!'}`, 5000);
+  if (!fahrt.lehrer) melde(`${geraetText()}. ${geprueft() ? '' : 'Die Maße sind noch nicht nachgemessen. '}${f ? `„${f.name}“ wird erkannt, sobald du drauf bist.` : 'Gute Fahrt!'}`, 5000);
 }
 const wieWeit = (m) => m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} km`;
 /** Der Standort passt nicht zur gewählten Fläche. Bleibt stehen, bis man antwortet oder ankommt. Wer das schon kennt, kann die Frage abstellen. */
@@ -409,12 +409,12 @@ function bilanz(b) {
   if (b.test) {
     if (b.steine) speicher.setze('geuebt', true);
     const test = bestand.steine.filter((s) => s.test);
-    zeige('Test beendet', [b.steine > 0 && tipp('bilanzTest'), el('p', test.length ? `Teststeine auf der Karte: ${test.length}. Sie erscheinen nur im Küchentest, nie bei einer echten Fahrt.` : 'Es liegen keine Teststeine.')], [['Nochmal', () => kuechenBlatt(b.feld), 'haupt'], ...(test.length ? [['Teststeine löschen', async () => { await entferne('steine', ...test.map((s) => s.id)); schliesse(); melde('Teststeine gelöscht'); }]] : []), klage, ['Fertig', schliesse]]);
+    zeige('Test beendet', [b.steine > 0 && tippKasten('bilanzTest'), el('p', test.length ? `Teststeine auf der Karte: ${test.length}. Sie erscheinen nur im Küchentest, nie bei einer echten Fahrt.` : 'Es liegen keine Teststeine.')], [['Nochmal', () => kuechenBlatt(b.feld), 'haupt'], ...(test.length ? [['Teststeine löschen', async () => { await entferne('steine', ...test.map((s) => s.id)); schliesse(); melde('Teststeine gelöscht'); }]] : []), klage, ['Fertig', schliesse]]);
     return;
   }
   const f = b.feld && bestand.felder.find((x) => x.id === b.feld.id), gemerkt = bestand.fahrten.find((x) => x.id === b.id);
   const anders = () => landWahl('Für wen war die Fahrt?', async (l) => { await setze('fahrten', { ...gemerkt, landwirt: l?.id ?? null }); schliesse(); bilanz({ ...b, landwirt: l }); }, b.landwirt?.id ?? null);
-  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), `${b.getan}, grob`), wert(String(b.steine), 'neu gemerkt'), wert(`${min} min`, 'Dauer')), gemerkt && landwirte().length > 0 && el('div.zeile', `Gefahren für ${hofName(b.landwirt)}`, el('div.taten', knopf('Ändern', anders))), b.steine > 0 && tipp('bilanz'), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), klage]);
+  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), `${b.getan}, grob`), wert(String(b.steine), 'neu gemerkt'), wert(`${min} min`, 'Dauer')), gemerkt && landwirte().length > 0 && el('div.zeile', `Gefahren für ${hofName(b.landwirt)}`, el('div.taten', knopf('Ändern', anders))), b.steine > 0 && tippKasten('bilanz'), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), klage]);
 }
 
 // ---- „Hat nicht geklappt“ ----

@@ -5,7 +5,7 @@ import { el, knopf, melde, speicher, werte } from './kern.js';
 export const merker = new Merker({ laden: () => speicher.lies('tipps', {}), sichern: (s) => speicher.setze('tipps', s), an: () => werte.tipps });
 
 /** Knopf zum Abschalten, erst ab dem fünften Mal. null davor */
-export const nieKnopf = (id, stand, danach) => stand.abschaltbar ? knopf('Nicht mehr zeigen', () => { merker.nieWieder(id); danach(); melde('Der Hinweis kommt nicht mehr. Zurückholen geht in den Einstellungen.', 4500); }, 'tippknopf nie') : null;
+export const nieKnopf = (id, stand, danach, text = 'Nicht mehr zeigen') => stand.abschaltbar ? knopf(text, () => { merker.nieWieder(id); danach(); melde('Der Hinweis kommt nicht mehr. Zurückholen geht in den Einstellungen.', 4500); }, 'tippknopf nie') : null;
 /**
  * Hinweis als Kasten, null wenn er abgeschaltet ist oder gerade weggetippt wurde. Direkt in el() einsetzbar.
  * verstanden: Knopf zum Wegtippen, für Hinweise die nicht mit einem Blatt verschwinden. taten: weitere Knöpfe

@@ -285,7 +285,8 @@ test('Erste Schritte: der nächste offene ist dran, Überspringen geht weiter', 
 });
 test('Küchentest führt vom Merken über das Weggehen bis zur Warnung', () => {
   const s = (stufe, weg, warnt = false) => uebungsStufe(stufe, { weg, warnt });
-  assert.deepEqual([s(0, null), s(0, 0), s(1, 5), s(1, 14), s(2, 9), s(2, 9, true), s(2, null), s(3, null)], [0, 1, 1, 2, 2, 3, 0, 3]);
+  assert.deepEqual([s(0, null), s(0, 0), s(1, 5), s(1, 3, true), s(1, 14), s(2, 9), s(2, 9, true), s(2, null), s(3, null)], [0, 1, 1, 1, 2, 2, 3, 0, 3]);
+});
 test('Rechte: Gerät richtig erkannt, jede Anleitung vollständig', () => {
   const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1', droid = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36';
   assert.deepEqual(umgebung(ios, 5, true), { system: 'iphone', app: true, browser: 'safari' }); assert.deepEqual(umgebung(droid, 5, false), { system: 'android', app: false, browser: 'chrome' });

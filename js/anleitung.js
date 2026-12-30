@@ -48,7 +48,7 @@ export const UEBUNG = [
 export function uebungsStufe(stufe, { weg, warnt }) {
   if (stufe >= 3) return 3;
   if (weg == null) return 0;
-  if (warnt && stufe) return 3;
+  if (warnt && stufe >= 2) return 3; // davor ist es noch der Stein, über dem man gerade steht
   return Math.max(stufe, weg > 13 ? 2 : 1);
 }
 

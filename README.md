@@ -20,6 +20,8 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 
 **Traktor und Geräte:** Der Traktor wird einmal vom Handy aus gemessen, jedes Gerät vom Anbaupunkt am Traktor. So bleibt beim Gerätewechsel nur ein Tipp. `masse()` rechnet daraus alles vom Handy aus. Liegt im Local Storage unter `ackerlotse.maschinen` und ist Teil der Sicherung, nicht des Teilens. Kennungen in `GERAETE` nie ändern. Übliche Maße dort sind Schätzwerte, `gemessen` merkt sich, ob nachgemessen wurde. Steine warnen nur in der Spur des Geräts, Kategorien mit `breit` auch in der des Traktors.
 
+**Führung und Hinweise:** Texte, erste Schritte, Küchentest-Übung und „Wie geht das?“ stehen in `js/anleitung.js`, gezeigt werden sie über `js/tipps.js`. Ein neuer Hinweis ist ein Eintrag in `TIPPS` und ein Aufruf `tipp('kennung')`. Gezählt wird je Hinweis im Local Storage unter `ackerlotse.tipps`, ab dem fünften Mal (`AB`) gibt es „Nicht mehr zeigen“. Neu gezeichnet innerhalb von 30 Sekunden zählt nicht mit. Unter Einstellungen > Hilfe und Hinweise lassen sich alle ab- und wieder einschalten. Warnungen vor Hindernissen und Fehlermeldungen laufen nie darüber. Während der Fahrt verschwindet die Führung, sobald der Schlepper rollt.
+
 **Fehlerbericht:** „Hat nicht geklappt“ hält die Messwerte fest (`js/protokoll.js`), teilen geht sofort oder später unter Einstellungen. `node werkstatt/bericht.mjs datei.txt` fasst die Datei zusammen und spielt einen Küchentest mit dem aktuellen Rechenweg nach. Berichte einer echten Fahrt enthalten Standorte und gehören nicht in dieses öffentliche Repository, auch nicht in Issues.
 
 **Abgelehnte Rechte:** Eine Web-App kann die Einstellungen des Handys nicht öffnen. `js/rechteblatt.js` lässt deshalb zuerst das Handy selbst noch einmal fragen und zeigt sonst eine Anleitung passend zum Gerät. Chrome ab Version 144 bringt dafür den Knopf `<geolocation>` mit, der auch nach einem Nein fragt. Das iPhone fragt nach dem ersten Nein erneut, nach mehreren eine Zeit lang nicht mehr, bei den Bewegungssensoren erst nach einem Neustart der App.
@@ -40,6 +42,7 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/app.js`: Oberfläche, `js/fahrt.js`: eine Fahrt von Losfahren bis Bilanz
 - `js/ortung.js`: GPS mit Kalman-Filter, rechnet zwischen zwei Messungen weiter
 - `js/geraete.js`: Gerätearten, Maße und wo das Gerät arbeitet (auch gezogen in der Kurve), `js/geraetblatt.js`: Auswählen und Ausmessen, `js/skizze.js`: Zeichnung dazu
+- `js/anleitung.js`: Texte und Logik der Führung, `js/tipps.js`: Hinweise anzeigen und abschalten
 - `js/warner.js`: Was liegt in der Spur des Geräts, was in der des Traktors? Warnt ab der eingestellten Entfernung, mindestens 6 Sekunden vorher
 - `js/erkennung.js`: erkennt eingetragene Flächen, Felder aus der Karte und selbst umfahrene Runden
 - `js/schritte.js`: Küchentest, `js/karte.js`: zeichnet die Karte, `js/geo.js`: Geometrie in Metern
