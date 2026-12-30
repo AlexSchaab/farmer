@@ -20,6 +20,7 @@ const quadrat = (x, y, a) => [[x, y], [x + a, y], [x + a, y + a], [x, y + a]];
 let same = 7; const zufall = () => (same = same * 16807 % 2147483647) / 2147483647;
 const rausch = (s) => s * Math.sqrt(-2 * Math.log(zufall())) * Math.cos(2 * Math.PI * zufall());
 
+import { AB, ersteSchritte, Merker, uebungsStufe } from '../js/anleitung.js';
 import { NEUES, seit } from '../js/neues.js';
 import { VERSION } from '../js/version.js';
 import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon } from '../js/landwirte.js';
@@ -260,4 +261,22 @@ test('Geräte: jede Art ist vollständig, Gespeichertes wird geprüft, alte Eins
 test('Warnung: seitliches Gerät warnt nur in seiner Spur, Masten auch vor dem Traktor', () => {
   const m = { ...masse({ vorn: 3, hinten: 1.5, breite: 2.4, handy: 0 }, { ...neuesGeraet('boeschung', 'b'), breite: 1.6, laenge: 1, seite: 4 }), abstand: 25, sekunden: 6 }, w = (x, y, kat) => new Warner().pruefe({ ...lage(0), genau: 0 }, [{ id: 'a', x, y, r: 1, kat }], m).naechster;
   assert.equal(w(4, 10).weg, 11.5); assert.equal(w(0, 10), null, 'Stein unter dem Traktor trifft das Gerät nicht'); assert.equal(w(0, 10, 'mast').weg, 6, 'ab der Traktorfront'); assert.equal(w(0, 1, 'mast'), null); assert.ok(w(4, 0, 'mast'), 'am Traktor vorbei, das Gerät kommt noch');
+});
+
+test('Hinweise: ab dem fünften Mal abschaltbar, neu gezeichnet zählt nicht, zurückholen geht', () => {
+  let lager = {}, t = 1e9, an = true; const m = new Merker({ laden: () => lager, sichern: (s) => { lager = s; }, an: () => an, jetzt: () => t });
+  for (let i = 1; i <= AB; i++) { assert.deepEqual(m.zeige('a'), { n: i, abschaltbar: i === AB }); t += 1000; assert.equal(m.zeige('a').n, i); t += 60_000; }
+  m.verstanden('a'); assert.equal(m.zeige('a'), null); t += 11 * 60_000; assert.ok(m.zeige('a').abschaltbar);
+  m.nieWieder('a'); t += 1e9; assert.equal(m.zeige('a'), null); assert.ok(m.zeige('b'));
+  an = false; assert.equal(m.zeige('b'), null); an = true; m.vonVorn(); assert.equal(m.zeige('a').n, 1);
+});
+test('Erste Schritte: der nächste offene ist dran, Überspringen geht weiter', () => {
+  const leer = { name: '', flaechen: 0, gemessen: false, geuebt: false, fahrten: 0 };
+  assert.equal(ersteSchritte(leer).dran.id, 'name'); assert.equal(ersteSchritte(leer, ['name']).dran.id, 'flaeche');
+  assert.equal(ersteSchritte({ ...leer, name: 'A', flaechen: 1, geuebt: true }).dran.id, 'geraet');
+  assert.equal(ersteSchritte({ name: 'A', flaechen: 1, gemessen: true, geuebt: true, fahrten: 1 }).dran, null);
+});
+test('Küchentest führt vom Merken über das Weggehen bis zur Warnung', () => {
+  const s = (stufe, weg, warnt = false) => uebungsStufe(stufe, { weg, warnt });
+  assert.deepEqual([s(0, null), s(0, 0), s(1, 5), s(1, 14), s(2, 9), s(2, 9, true), s(2, null), s(3, null)], [0, 1, 1, 2, 2, 3, 0, 3]);
 });
