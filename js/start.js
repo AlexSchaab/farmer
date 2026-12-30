@@ -18,13 +18,13 @@ export function kopf(profil, { beiProfil, beiEinstellungen, zeichen }) {
   kopf2.himmel = oben; return kopf2;
 }
 
-/** modul: { name, satz, vorschau(canvas), quelle, zahlen: [[Wert, Text]], oeffne, haupt: [Text, Aktion], taten: [[Text, Aktion]], mehr: [Elemente] }, fuss: Element oder Liste ganz unten */
+/** modul: { name, satz, vorschau(canvas), quelle, zahlen: [[Wert, Text]], oeffne, haupt: [Text, Aktion], vorab: Element ganz oben oder null, taten: [[Text, Aktion]], mehr: [Elemente] }, fuss: Element oder Liste ganz unten */
 export function startseite(kopfteil, module, fuss) {
   return el('div.start', kopfteil, el('div.module', module.map((m) => {
     const bild = el('canvas', { 'aria-hidden': 'true' });
     new ResizeObserver(() => { if (bild.clientWidth) m.vorschau(bild); }).observe(bild);
     return el('section.modul', { 'aria-label': m.name },
-      knopf(m.haupt[0], m.haupt[1], 'haupt gross'),
+      m.vorab, knopf(m.haupt[0], m.haupt[1], m.vorab ? 'zweit gross' : 'haupt gross'),
       el('div.modulkarte',
         knopf([el('span.vorschau', bild, el('small', m.quelle)), el('span.modulname', el('b', m.name), el('span', m.satz))], m.oeffne, 'oeffner', { 'aria-label': `${m.name} öffnen. ${m.satz}` }),
         m.zahlen.length > 0 && el('div.kacheln', m.zahlen.map(([z, t]) => el('span', el('b', z), t))),

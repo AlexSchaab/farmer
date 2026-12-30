@@ -1,4 +1,5 @@
 // Eine Fahrt: Ort lesen, vor Steinen warnen, Steine merken, Fläche erkennen, Bahn zeichnen.
+import { UEBUNG, uebungsStufe } from './anleitung.js';
 import { art, auswahl, katVon, warnName } from './arten.js';
 import { bestand, neueId, setze, entferne } from './db.js';
 import { daneben, Erkennung } from './erkennung.js';
@@ -7,6 +8,7 @@ import { geraetOrt, getan, Nachlauf, rat, versetzt } from './geraete.js';
 import { el, knopf, melde, sprich, ton, wachBleiben, werte } from './kern.js';
 import { artKacheln } from './artwahl.js';
 import { teileMit } from './mitteilung.js';
+import { merker, nieKnopf, tipp } from './tipps.js';
 import { Warner } from './warner.js';
 
 const TEST = { versatz: 0, seite: 0, breite: 8, flaeche: 8, abstand: 12, sekunden: 0 };
@@ -50,9 +52,27 @@ export class Fahrt {
     const lupe = (t, f, l) => knopf(t, () => { this.lupe = Math.max(.3, Math.min(3, this.lupe * f)); }, 'rund', { 'aria-label': l });
     this.amStein = knopf(['Ich stehe', el('br'), 'am Stein'], () => this.gleicheAb(), 'hilfsknopf'); this.amStein.hidden = true;
     this.hilfe = el(`div.hilfe${this.test === 'lenken' ? '.lenkt' : ''}`, this.amStein, knopf(['Hat nicht', el('br'), 'geklappt'], () => this.beiFehlschlag(), 'hilfsknopf'));
-    this.sicht = el('div.fahrt', this.oben, this.alarm, el('div.lupe', lupe('+', 1.35, 'Näher'), lupe('−', 1 / 1.35, 'Weiter weg')), this.zurueck, this.hilfe,
+    this.sicht = el('div.fahrt', this.oben, this.alarm, this.baueLehrer(), el('div.lupe', lupe('+', 1.35, 'Näher'), lupe('−', 1 / 1.35, 'Weiter weg')), this.zurueck, this.hilfe,
       this.test === 'lenken' && this.steuerfeld(), el('div.werkzeug', el('div.stapel', this.anderesKnopf, this.streckenKnopf), this.steinKnopf, knopf(['Fahrt', el('br'), 'beenden'], () => this.ende(), 'neben')));
     document.getElementById('app').replaceChildren(this.sicht);
+  }
+  /** Führung: im Küchentest Schritt für Schritt, bei einer echten Fahrt nur im Stand, damit nichts vom Fahren ablenkt. */
+  baueLehrer() {
+    if (!this.test) return this.lehrer = tipp('fahrt', { verstanden: true, klasse: 'lehrer', danach: () => { this.lehrer = null; } });
+    const stand = merker.zeige('uebung'); if (!stand) return null;
+    this.stufe = 0; this.lehrText = el('div', { role: 'status' }); this.lehrTaten = el('div.tippreihe');
+    const weg = () => { this.lehrer?.remove(); this.lehrer = null; };
+    this.lehre = () => {
+      const u = UEBUNG[this.stufe], fertig = this.stufe === 3; this.lehrText.replaceChildren(el('b', u.titel), el('p', u[this.test]));
+      this.lehrTaten.replaceChildren(...[fertig && knopf('Weiter üben', weg, 'tippknopf'), fertig && knopf('Test beenden', () => this.ende(), 'tippknopf'), nieKnopf('uebung', stand, weg)].filter(Boolean)); this.lehrTaten.hidden = !this.lehrTaten.firstChild;
+    };
+    this.lehrer = el('section.tipp.lehrer', this.lehrText, this.lehrTaten); this.lehre(); return this.lehrer;
+  }
+  fuehre(l, w) {
+    if (!this.lehrer) return;
+    if (!this.test) { if (l.tempo > 1 || w.naechster) { this.lehrer.remove(); this.lehrer = null; } return; }
+    const s = this.eigener && bestand.steine.find((x) => x.id === this.eigener), stufe = uebungsStufe(this.stufe, { weg: s ? weite([s.x, s.y], [l.x, l.y]) : null, warnt: !!s && w.naechster?.stein.id === s.id });
+    if (stufe === this.stufe) return; this.stufe = stufe; if (stufe === 2) ton.gut(); this.lehre();
   }
   steuerfeld() {
     const punkt = el('i'), feld = el('div.steuer', { 'aria-label': 'Steuerfeld: nach oben fahren, zur Seite lenken' }, punkt); let id = null;
@@ -94,6 +114,7 @@ export class Fahrt {
     let stein;
     if (alt) { const n = alt.n ?? 1, k = Math.min(n, 5); stein = { ...alt, x: (alt.x * k + p.x) / (k + 1), y: (alt.y * k + p.y) / (k + 1), n: n + 1, zuletzt: jetzt }; this.rueck = () => setze('steine', alt); }
     else { stein = { id: neueId(), ...p, kat, r: a.r, n: 1, am: jetzt, zuletzt: jetzt, genau: Math.round(genau * 10) / 10, ...(this.test && { test: true }) }; this.rueck = () => { this.gemerkt--; entferne('steine', stein.id); }; this.gemerkt++; }
+    if (this.test) this.eigener = stein.id;
     setze('steine', stein); this.warner.gesagt.add(stein.id); this.protokoll?.sag('stein', { id: stein.id, kat, x: p.x, y: p.y, n: stein.n });
     ton.stein(); melde(alt ? `${a.name} bestätigt, schon ${stein.n}× ${kat === 'stein' ? 'getroffen' : 'gemerkt'}` : `${a.name} gemerkt`); this.zeigRueck();
     if (kat !== 'stein') return;
@@ -124,7 +145,7 @@ export class Fahrt {
     this.pruefeZiel(l);
     this.nachlauf.folge(l, this.masse);
     const w = this.warner.pruefe(l, this.steine.filter((s) => !this.strecke || s.gruppe !== this.strecke.gruppe), this.werte); this.w = w;
-    this.zeigeWarnung(w);
+    this.zeigeWarnung(w); this.fuehre(l, w);
     if (this.strecke && l.tempo > 0) this.streckenPunkt(l);
     const letzter = this.weg.at(-1), m = letzter ? Math.hypot(l.x - letzter.x, l.y - letzter.y) : 0;
     if (!letzter || (m > 1.5 && l.tempo > .3)) {
