@@ -8,14 +8,15 @@ const rund = (v) => Math.round(v * 100) / 100, stein = (s) => s.zuletzt ?? s.am 
 /** Unter diesen Kennungen ist das Ding bekannt, auch auf anderen Geräten */
 export const kennungen = (x) => [x.id, ...(x.auch ?? [])];
 
-/** Fahrten, Profil und Teststeine bleiben auf dem Gerät. */
-export function packe({ felder, steine, geraeumt, kategorien = [] }, von = '', jetzt = Date.now()) {
+/** Fahrten, Profil, Teststeine und die Notizen zu Landwirten bleiben auf dem Gerät. */
+export function packe({ felder, steine, geraeumt, kategorien = [], landwirte = [] }, von = '', jetzt = Date.now()) {
   return JSON.stringify({
     app: 'ackerlotse', typ: 'austausch', format: 1, am: jetzt, von,
-    felder: felder.map(({ id, auch, name, teile, am, geaendert }) => ({ id, auch, name, teile: teile.map((t) => t.map((p) => p.map(rund))), am, geaendert })),
+    felder: felder.map(({ id, auch, name, landwirt, teile, am, geaendert }) => ({ id, auch, name, landwirt, teile: teile.map((t) => t.map((p) => p.map(rund))), am, geaendert })),
     steine: steine.filter((s) => !s.test).map((s) => ({ ...s, x: rund(s.x), y: rund(s.y) })),
     geraeumt: geraeumt.map(({ id, am }) => ({ id, am })),
     kategorien: kategorien.map(({ id, name, farbe, am, geaendert, weg }) => ({ id, name, farbe, am, geaendert, weg })),
+    landwirte: landwirte.map(({ id, name, farbe, am, geaendert, weg }) => ({ id, name, farbe, am, geaendert, weg })),
   });
 }
 
@@ -34,7 +35,7 @@ export function lies(text, jetzt = Date.now()) {
     von: typeof d.von === 'string' ? d.von.trim().slice(0, 24) : typeof d.profil?.name === 'string' ? d.profil.name.trim().slice(0, 24) : '',
     felder: reihe(d.felder).map((f) => {
       const teile = reihe(f?.teile); if (!teile.length || !teile.every((t) => Array.isArray(t) && t.length > 2 && t.every(punkt))) kaputt();
-      return { id: id(f.id), ...auch(f.auch), name: (typeof f.name === 'string' && f.name.trim().slice(0, 40)) || 'Fläche', teile, am: zeit(f.am), ...(zahl(f.geaendert) && { geaendert: zeit(f.geaendert) }) };
+      return { id: id(f.id), ...auch(f.auch), name: (typeof f.name === 'string' && f.name.trim().slice(0, 40)) || 'Fläche', ...(f.landwirt !== undefined && { landwirt: f.landwirt === null ? null : id(f.landwirt) }), teile, am: zeit(f.am), ...(zahl(f.geaendert) && { geaendert: zeit(f.geaendert) }) };
     }),
     steine: reihe(d.steine).filter((s) => !s?.test).map((s) => ({
       id: id(s?.id), ...auch(s.auch), x: wert(s.x), y: wert(s.y), r: zahl(s.r) ? Math.max(.5, Math.min(10, s.r)) : 1, am: zeit(s.am),
@@ -44,6 +45,9 @@ export function lies(text, jetzt = Date.now()) {
     geraeumt: reihe(d.geraeumt ?? []).map((g) => ({ id: id(g?.id), am: zeit(g.am) })),
     kategorien: reihe(d.kategorien ?? []).filter((k) => typeof k?.name === 'string' && k.name.trim() && String(k.id).startsWith('eigen-')).map((k) => ({
       id: id(k.id), name: k.name.trim().slice(0, 24), farbe: Object.hasOwn(FARBEN, k.farbe) ? k.farbe : 'blau', am: zeit(k.am), geaendert: zeit(k.geaendert ?? k.am), ...(k.weg === true && { weg: true }),
+    })),
+    landwirte: reihe(d.landwirte ?? []).filter((l) => typeof l?.name === 'string' && l.name.trim() && String(l.id).startsWith('hof-')).map((l) => ({
+      id: id(l.id), name: l.name.trim().slice(0, 32), farbe: Object.hasOwn(FARBEN, l.farbe) ? l.farbe : 'blau', am: zeit(l.am), geaendert: zeit(l.geaendert ?? l.am), ...(l.weg === true && { weg: true }),
     })),
   };
 }
@@ -68,12 +72,13 @@ const finde = (m, x) => { for (const i of kennungen(x)) if (m.has(i)) return m.g
  * Stein: Der neuere Stand gewinnt. Geräumt gewinnt, außer der Stein wurde danach noch einmal getroffen.
  * Kategorie: Der neuere Stand gewinnt. Handys mit Version 6 oder älter lassen `kat` weg, dann zählt die Angabe, die es noch gibt.
  * Fläche: Bei gleicher Herkunft gewinnt die letzte Änderung, sonst behält jedes Gerät Namen und Grenze.
+ * Landwirt einer Fläche: Handys mit Version 10 oder älter lassen `landwirt` weg, dann zählt die Angabe, die es noch gibt.
  */
 export function mische(eigen, paket) {
   const weg = new Map(); for (const g of [...eigen.geraeumt, ...paket.geraeumt]) weg.set(g.id, Math.max(g.am, weg.get(g.id) ?? 0));
   const alt = new Map(eigen.geraeumt.map((g) => [g.id, g.am])), geraeumt = [...weg].filter(([id, am]) => alt.get(id) !== am).map(([id, am]) => ({ id, am }));
   const istWeg = (s) => kennungen(s).some((i) => weg.has(i) && weg.get(i) >= stein(s));
-  const zahlen = { steineNeu: 0, steineNeuer: 0, steineWeg: 0, felderNeu: 0, felderNeuer: 0, katNeu: 0, katNeuer: 0 };
+  const zahlen = { steineNeu: 0, steineNeuer: 0, steineWeg: 0, felderNeu: 0, felderNeuer: 0, katNeu: 0, katNeuer: 0, landNeu: 0, landNeuer: 0 };
 
   const meine = eigen.steine.filter((s) => !s.test), bekannt = verzeichnis(meine), steine = new Map();
   const vergeben = new Set(paket.steine.map((s) => finde(bekannt, s)?.id).filter(Boolean));
@@ -101,16 +106,20 @@ export function mische(eigen, paket) {
     let e = finde(bekannteFelder, f) ?? eigen.felder.find((x) => gleicheFlaeche(x, f)); e = e && (felder.get(e.id) ?? e);
     if (!e) { zahlen.felderNeu++; felder.set(f.id, f); for (const i of kennungen(f)) bekannteFelder.set(i, f); continue; }
     const auch = verbinde(e, f);
-    if (e.id === f.id && stand(f) > stand(e)) { zahlen.felderNeuer++; const n = { ...e, ...f, ...auch }; delete n.punkt; felder.set(e.id, n); } else if ((auch.auch?.length ?? 0) > (e.auch?.length ?? 0)) felder.set(e.id, { ...e, ...auch });
+    if (e.id === f.id && stand(f) > stand(e)) { zahlen.felderNeuer++; const n = { ...e, ...f, ...auch }; delete n.punkt; felder.set(e.id, n); }
+    else if (e.landwirt === undefined && f.landwirt !== undefined) { if (f.landwirt) zahlen.felderNeuer++; felder.set(e.id, { ...e, landwirt: f.landwirt, ...auch }); }
+    else if ((auch.auch?.length ?? 0) > (e.auch?.length ?? 0)) felder.set(e.id, { ...e, ...auch });
   }
 
   const kategorien = [], meineKat = new Map((eigen.kategorien ?? []).map((k) => [k.id, k]));
   for (const k of paket.kategorien ?? []) { const e = meineKat.get(k.id); if (e && stand(e) >= stand(k)) continue; kategorien.push(k); if (!k.weg) zahlen[e ? 'katNeuer' : 'katNeu']++; }
-  return { steine: [...steine.values()], felder: [...felder.values()], geraeumt, kategorien, entfernt, zahlen };
+  const landwirte = [], meineLand = new Map((eigen.landwirte ?? []).map((l) => [l.id, l]));
+  for (const l of paket.landwirte ?? []) { const e = meineLand.get(l.id); if (e && stand(e) >= stand(l)) continue; landwirte.push({ ...(e?.notiz && { notiz: e.notiz }), ...l }); if (!l.weg) zahlen[e ? 'landNeuer' : 'landNeu']++; }
+  return { steine: [...steine.values()], felder: [...felder.values()], geraeumt, kategorien, landwirte, entfernt, zahlen };
 }
 
 /** Was die App vor dem Übernehmen zeigt, eine Zeile je Punkt. Leer heißt: nichts Neues. */
 export function beschreibe(z) {
   const n = (k, eins, viele) => k ? [`${k} ${k === 1 ? eins : viele}`] : [];
-  return [...n(z.steineNeu, 'neues Hindernis', 'neue Hindernisse'), ...n(z.steineNeuer, 'Hindernis wird genauer oder neuer', 'Hindernisse werden genauer oder neuer'), ...n(z.steineWeg, 'geräumtes Hindernis verschwindet', 'geräumte Hindernisse verschwinden'), ...n(z.felderNeu, 'neue Fläche', 'neue Flächen'), ...n(z.felderNeuer, 'geänderte Fläche', 'geänderte Flächen'), ...n(z.katNeu, 'neue Kategorie', 'neue Kategorien'), ...n(z.katNeuer, 'geänderte Kategorie', 'geänderte Kategorien')];
+  return [...n(z.steineNeu, 'neues Hindernis', 'neue Hindernisse'), ...n(z.steineNeuer, 'Hindernis wird genauer oder neuer', 'Hindernisse werden genauer oder neuer'), ...n(z.steineWeg, 'geräumtes Hindernis verschwindet', 'geräumte Hindernisse verschwinden'), ...n(z.felderNeu, 'neue Fläche', 'neue Flächen'), ...n(z.felderNeuer, 'geänderte Fläche', 'geänderte Flächen'), ...n(z.katNeu, 'neue Kategorie', 'neue Kategorien'), ...n(z.katNeuer, 'geänderte Kategorie', 'geänderte Kategorien'), ...n(z.landNeu, 'neuer Landwirt', 'neue Landwirte'), ...n(z.landNeuer, 'geänderter Landwirt', 'geänderte Landwirte')];
 }

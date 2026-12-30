@@ -34,12 +34,12 @@ export function startseite(kopfteil, module, fuss) {
 }
 
 const rund = (n) => Math.round(n * 10) / 10;
-/** Eine Fläche als kleine Karte mit ihrem echten Umriss und ihren Steinen */
-export function flaechenKarte(f, steine, tipp) {
+/** Eine Fläche als kleine Karte mit ihrem echten Umriss und ihren Steinen. wem: { name, farbe } bei einem anderen Landwirt */
+export function flaechenKarte(f, steine, tipp, wem = null) {
   const [a, b, c, d] = kasten(f.teile.flat()), gross = Math.max(c - a, d - b, 1), s = 88 / gross, x0 = 50 - (a + c) / 2 * s, y0 = 50 + (b + d) / 2 * s;
   const pfad = f.teile.map((t) => `M${t.map(([x, y]) => `${rund(x0 + x * s)} ${rund(y0 - y * s)}`).join('L')}Z`).join('');
   const punkte = steine.filter((q) => inFlaeche(f, [q.x, q.y])).map((q) => `<circle cx="${rund(x0 + q.x * s)}" cy="${rund(y0 - q.y * s)}" r="2.8"${katVon(q) === 'stein' ? '' : ` style="fill:${art(q.kat).wert}"`}/>`).join('');
-  return knopf([el('span', { html: `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${pfad}"/>${punkte}</svg>` }), el('b', f.name), el('small', hektar(f.teile.reduce((n, t) => n + flaeche(t), 0))), el('small', f.zuletzt ? `Befahren ${vorTagen(f.zuletzt)}` : 'Noch nicht befahren')], tipp, 'flaeche');
+  return knopf([el('span', { html: `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${pfad}"/>${punkte}</svg>` }), el('b', f.name), wem && el('small.wem', wem.name), el('small', hektar(f.teile.reduce((n, t) => n + flaeche(t), 0))), el('small', f.zuletzt ? `Befahren ${vorTagen(f.zuletzt)}` : 'Noch nicht befahren')], tipp, 'flaeche', wem ? { style: `--akzent:${wem.farbe}` } : {});
 }
 export function jahresBand(j, jahrZahl) {
   if (!j.fahrten) return null;

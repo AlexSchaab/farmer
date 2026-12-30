@@ -22,6 +22,7 @@ const rausch = (s) => s * Math.sqrt(-2 * Math.log(zufall())) * Math.cos(2 * Math
 
 import { NEUES, seit } from '../js/neues.js';
 import { VERSION } from '../js/version.js';
+import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon } from '../js/landwirte.js';
 import { geraet, nochOffen, wunschText } from '../js/wuensche.js';
 
 test('Neuerungen: oberster Eintrag passt zur Version, Reihenfolge stimmt', () => {
@@ -212,6 +213,25 @@ test('Wünsche: lesbarer Text, älteste zuerst, Sicherung prüft sie', () => {
   assert.equal(pruefeSicherung(JSON.stringify({ ...s, wuensche: [a] })).wuensche.length, 1); assert.ok(pruefeSicherung(JSON.stringify(s))); assert.throws(() => pruefeSicherung(JSON.stringify({ ...s, wuensche: [{ id: 'x' }] })));
 });
 
+test('Landwirte: eindeutiger Name, Flächen und Fahrten zugeordnet, gelöscht heißt eigener Hof', () => {
+  const k = baueLandwirt({ name: ' Karl  Müller ', farbe: 'rot', notiz: ' Tel ' }, null, 5); assert.deepEqual(k, { id: 'hof-karl müller', name: 'Karl Müller', farbe: 'rot', notiz: 'Tel', am: 5, geaendert: 5 });
+  const vorher = { ...bestand };
+  try {
+    Object.assign(bestand, { landwirte: [k], felder: [{ id: 'a' }, { id: 'b', landwirt: k.id }, { id: 'c', landwirt: null }], fahrten: [{ id: '1' }, { id: '2', landwirt: k.id }] });
+    for (const name of ['karl müller', ' ']) assert.throws(() => baueLandwirt({ name, farbe: 'rot' })); assert.equal(baueLandwirt({ name: 'Karl', farbe: 'x' }, k, 6).id, k.id);
+    assert.deepEqual([flaechenVon(null).map((f) => f.id), flaechenVon(k.id).map((f) => f.id), fahrtenFuer(k.id).length], [['a', 'c'], ['b'], 1]);
+    bestand.landwirte = [{ ...k, weg: true }]; assert.equal(besitzer(bestand.felder[1]), null); assert.equal(flaechenVon(null).length, 3); assert.equal(fahrtenFuer(null).length, 1);
+  } finally { Object.assign(bestand, vorher); }
+});
+test('Austausch: Landwirte kommen ohne Notiz mit, die Zuordnung überlebt ein Handy mit alter Version', () => {
+  const k = { id: 'hof-karl', name: 'Karl', farbe: 'rot', notiz: 'geheim', am: 5, geaendert: 5 }, f = (am, dazu) => ({ id: 'f', name: 'Wiese', teile: [quadrat(0, 0, 80)], am, ...dazu }), a = { ...leer(), felder: [f(1, { landwirt: k.id })], landwirte: [k] };
+  assert.ok(!packe(a).includes('geheim')); const neu = mische(leer(), lies(packe(a))); assert.deepEqual([neu.zahlen.landNeu, neu.zahlen.felderNeu, neu.felder[0].landwirt], [1, 1, k.id]);
+  still(mische(a, lies(packe(a))).zahlen);
+  const von = (eigen, paket) => schicke({ ...leer(), felder: [paket] }, { ...leer(), felder: [eigen] }).felder[0].landwirt;
+  assert.equal(von(a.felder[0], f(1, { geaendert: 9 })), k.id, 'alte Version ändert die Fläche'); assert.equal(von(f(1), a.felder[0]), k.id, 'war noch nicht zugeordnet');
+  assert.equal(von(a.felder[0], f(1, { geaendert: 9, landwirt: null })), null, 'bewusst zurück zum eigenen Hof'); assert.equal(von(f(1, { landwirt: null }), a.felder[0]), null);
+  assert.deepEqual(mische({ ...leer(), landwirte: [k] }, lies(packe({ ...leer(), landwirte: [{ ...k, name: 'Karl M.', notiz: 'x', geaendert: 9 }] }))).landwirte, [{ ...k, name: 'Karl M.', geaendert: 9 }], 'eigene Notiz bleibt');
+});
 test('Geräte: Maße vom Handy aus, vorn, hinten, seitlich und zwischen den Achsen', () => {
   const t = { vorn: 3, hinten: 1.5, breite: 2.4, handy: .4 }, g = (dazu) => ({ ...neuesGeraet('frontmaehwerk', 'g'), breite: 3, laenge: 1, seite: 0, ...dazu });
   const ort = (x, kurs) => { const o = geraetOrt({ x: 100, y: 200, kurs }, masse(t, x)); return [o.x, o.y].map((v) => Math.round((v) * 100) / 100); };

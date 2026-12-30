@@ -156,9 +156,10 @@ export class Karte {
   /** Eigene Flächen. aktiv: hervorgehoben */
   meine(felder, aktiv, namen = true) {
     const breit = Math.max(1.5, Math.min(4, this.s * 9)), luft = this.luftbild && !this.kipp, farbe = luft ? '#ffd23f' : this.farbe('meins');
-    for (const f of felder) this.form(f.teile, luft ? 'rgba(255,210,63,.12)' : this.farbe('meinsFuell'), farbe, f === aktiv ? breit + 1.5 : breit);
+    const wem = (f) => this.wem?.(f, luft || this.dunkel) ?? null; // Flächen anderer Landwirte in deren Farbe, mit Namen
+    for (const f of felder) { const w = wem(f); this.form(f.teile, w ? `${w.farbe}2e` : luft ? 'rgba(255,210,63,.12)' : this.farbe('meinsFuell'), w?.farbe ?? farbe, f === aktiv ? breit + 1.5 : breit); }
     if (this.kipp || this.s < .07 || !namen) return;
-    for (const f of felder) { const p = this.zu(f.punkt ??= innenpunkt(f.teile.reduce((a, b) => flaeche(b) > flaeche(a) ? b : a))); if (p[0] > -50 && p[0] < this.b + 50 && p[1] > -20 && p[1] < this.h + 20) this.schrift(f.name, p[0], p[1], 14, 750, farbe); }
+    for (const f of felder) { const p = this.zu(f.punkt ??= innenpunkt(f.teile.reduce((a, b) => flaeche(b) > flaeche(a) ? b : a))); if (p[0] > -50 && p[0] < this.b + 50 && p[1] > -20 && p[1] < this.h + 20) { const w = wem(f); this.schrift(f.name, p[0], p[1], 14, 750, w?.farbe ?? farbe); if (w) this.schrift(w.name, p[0], p[1] + 15, 12, 650, w.farbe); } }
   }
   auswahl(ringe) { this.form(ringe, 'rgba(255,210,63,.3)', '#ffd23f', 3); }
   steine(steine, aktivId, zeit = 0) {
