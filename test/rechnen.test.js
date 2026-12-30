@@ -16,6 +16,11 @@ import { alsLink, auspacken, lies, mische, packe } from '../js/austausch.js';
 import { pruefeSicherung } from '../js/db.js';
 import { jahr, licht, sauberesProfil, sonne, vorTagen } from '../js/hof.js';
 
+test('Android hält die App nicht für eine andere unter derselben Adresse', () => {
+  const m = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url))), seite = 'https://alexschaab.github.io/farmer/';
+  assert.equal(new URL(m.id, new URL(m.start_url, seite).origin).href, seite);
+});
+
 const quadrat = (x, y, a) => [[x, y], [x + a, y], [x + a, y + a], [x, y + a]];
 let same = 7; const zufall = () => (same = same * 16807 % 2147483647) / 2147483647;
 const rausch = (s) => s * Math.sqrt(-2 * Math.log(zufall())) * Math.cos(2 * Math.PI * zufall());
