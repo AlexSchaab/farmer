@@ -42,6 +42,7 @@ button:active{transform:scale(.97)}
 button{transition:transform .12s var(--raus)}
 
 #blatt{position:fixed;inset:0;pointer-events:none;display:grid;align-items:end}
+#blatt:empty{display:none}
 #blatt>*{grid-area:1/1;pointer-events:auto}
 .decke{position:absolute;inset:0;background:rgba(8,12,10,.5)}
 .kasten{position:relative;width:100%;max-width:560px;margin:0 auto;max-height:calc(100dvh - 40px - var(--oben));display:flex;flex-direction:column;background:var(--grund);border:1px solid var(--kante);border-bottom:0;border-radius:26px 26px 0 0;box-shadow:0 -12px 44px rgba(0,0,0,.28);animation:hoch .34s var(--raus)}
@@ -237,5 +238,5 @@ geolocation{justify-self:center;height:54px;padding:0 1.2em;border:1px solid var
 @media (orientation:landscape) and (max-height:620px){.pille{max-width:min(56vw,560px)}
   .startkarte{gap:9px;padding:10px 12px 12px}.modul .womit h2{display:none}.wo{min-height:50px;padding:4px 12px}.klein{height:50px}.geraetkachel{padding:3px 8px 6px}.geraetkachel b{-webkit-line-clamp:1}.startkarte .haupt.gross{min-height:54px}.start:has(.startkarte) .module{padding-top:calc(8px + var(--oben))}}
 /* „Losfahren“ gehört ohne Scrollen ins Bild, deshalb macht das Titelbild Platz. */
-@media (max-width:819px) and (orientation:portrait){.start:has(.startkarte):not(:has(.schritte)) .hof{height:clamp(226px,100dvh - 440px,660px)}}
+@media (max-width:819px) and (orientation:portrait){.start:has(.startkarte):not(:has(.schritte)) .hof{height:clamp(226px,100dvh - 440px,660px)}.start .hof:has(.schild){min-height:calc(272px + var(--oben))}}
 .frage .artzeichen{color:#fff;font-size:16px}
