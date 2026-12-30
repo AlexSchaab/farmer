@@ -26,7 +26,7 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 
 ## Aufbau
 
-- `js/start.js`: Startseite mit Modulen, `js/pferd.js`: Titelbild nach Tageszeit und Fellfarbe, `js/hof.js`: Sonnenstand, Jahreszahlen, Profil
+- `js/start.js`: Startseite mit Modulen, `js/himmel.js`: Titelbild nach Tageszeit aus `bilder/`, gebaut von `werkstatt/bilder.py` (Originalfotos nie einchecken, sie zeigen das Kennzeichen), `js/hof.js`: Sonnenstand, Jahreszahlen, Profil
 - `js/app.js`: Oberfläche, `js/fahrt.js`: eine Fahrt von Losfahren bis Bilanz
 - `js/ortung.js`: GPS mit Kalman-Filter, rechnet zwischen zwei Messungen weiter
 - `js/warner.js`: Welche Steine liegen in der Spur des Mähwerks? Warnt ab der eingestellten Entfernung, mindestens 6 Sekunden vorher
