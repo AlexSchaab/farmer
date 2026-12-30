@@ -1,0 +1,44 @@
+// Alles bleibt auf dem Gerät, in IndexedDB. Zum schnellen Rechnen liegt eine Kopie im Speicher.
+const LAGER = ['felder', 'steine', 'fahrten'];
+let offen;
+function auf() {
+  offen ??= new Promise((ja, nein) => {
+    const r = indexedDB.open('ackerlotse', 1);
+    r.onupgradeneeded = () => { for (const l of LAGER) r.result.createObjectStore(l, { keyPath: 'id' }); };
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ja(r.result); }; r.onerror = () => nein(r.error);
+  });
+  return offen;
+}
+async function tu(lager, art, arbeit) {
+  const db = await auf();
+  return new Promise((ja, nein) => { const t = db.transaction(lager, art), r = arbeit(t); t.oncomplete = () => ja(r?.result); t.onabort = t.onerror = () => nein(t.error); });
+}
+export const bestand = { felder: [], steine: [], fahrten: [] };
+let fehler = () => {};
+export const beiFehler = (f) => { fehler = f; };
+export const neueId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+export async function ladeAlles() { for (const l of LAGER) bestand[l] = await tu(l, 'readonly', (t) => t.objectStore(l).getAll()); }
+export function setze(lager, ...dinge) {
+  for (const d of dinge) { const i = bestand[lager].findIndex((x) => x.id === d.id); if (i < 0) bestand[lager].push(d); else bestand[lager][i] = d; }
+  return tu(lager, 'readwrite', (t) => { for (const d of dinge) t.objectStore(lager).put(d); }).catch(fehler);
+}
+export function entferne(lager, ...ids) {
+  const weg = new Set(ids); bestand[lager] = bestand[lager].filter((x) => !weg.has(x.id));
+  return tu(lager, 'readwrite', (t) => { for (const id of ids) t.objectStore(lager).delete(id); }).catch(fehler);
+}
+/** Bittet den Browser, die Daten nicht von selbst wegzuräumen */
+export const behalte = () => navigator.storage?.persist?.().catch(() => false);
+
+export const sicherung = () => JSON.stringify({ app: 'ackerlotse', format: 1, am: new Date().toISOString(), ...bestand });
+const zahl = Number.isFinite, punkt = (p) => Array.isArray(p) && p.length === 2 && p.every(zahl);
+/** Prüft eine Sicherungsdatei. Wirft, wenn sie nicht passt. */
+export function pruefeSicherung(text) {
+  const d = JSON.parse(text);
+  if (d?.app !== 'ackerlotse' || d.format !== 1) throw new Error('Keine Ackerlotse-Sicherung');
+  const id = (x) => typeof x?.id === 'string';
+  if (!d.felder?.every((f) => id(f) && typeof f.name === 'string' && f.teile?.length && f.teile.every((t) => t.length > 2 && t.every(punkt)))
+    || !d.steine?.every((s) => id(s) && zahl(s.x) && zahl(s.y)) || !d.fahrten?.every((f) => id(f) && Array.isArray(f.weg) && f.weg.every(punkt))) throw new Error('Die Datei ist beschädigt');
+  return d;
+}
+export async function spieleEin(text) { const d = pruefeSicherung(text); for (const l of LAGER) if (d[l].length) await setze(l, ...d[l]); return d; }

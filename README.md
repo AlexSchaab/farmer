@@ -1,1 +1,48 @@
-# farmer
+# Ackerlotse
+
+Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim nächsten Mal rechtzeitig gewarnt werden. Installierbare PWA, offline nutzbar, ohne Konto. Alle Daten bleiben auf dem Gerät. Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Abhängigkeiten, gleiches Gerüst wie Trubel, Bonbuch und ZapBank.
+
+„Ackerlotse“ ist ein Arbeitsname.
+
+## Starten und testen
+
+`npm start`, dann `http://localhost:8000` öffnen. Tests: `npm test`. Standort und Sensoren gibt es am Handy nur über HTTPS, also über GitHub Pages.
+
+**Küchentest:** Fläche eintragen, „Küchentest“ antippen. Drinnen springt GPS um 10 bis 30 Meter, deshalb zählt die App Schritte und liest den Kompass. Ein Schritt zählt auf dem Feld als 2, 3,5 oder 6 Meter. Ohne Sensoren, etwa am Rechner, lenkt man mit dem Finger oder den Pfeiltasten.
+
+## Neue Version veröffentlichen
+
+1. Ändern, dann in `js/version.js` bei `NEU` einen Satz zur Neuerung schreiben.
+2. `node stempel.mjs` ausführen. Das zählt die Version hoch und schreibt die Prüfsummen in `sw.js`.
+3. Auf `main` bringen. GitHub Pages liefert aus (Settings > Pages > „Deploy from a branch“, `main`, `/ (root)`).
+
+Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer neuen Version und startet neu, sobald keine Fahrt läuft und nichts offen ist.
+
+## Aufbau
+
+- `js/app.js`: Oberfläche, `js/fahrt.js`: eine Fahrt von Losfahren bis Bilanz
+- `js/ortung.js`: GPS mit Kalman-Filter, rechnet zwischen zwei Messungen weiter
+- `js/warner.js`: Welche Steine liegen in der Spur des Mähwerks? Warnt ab der eingestellten Entfernung, mindestens 6 Sekunden vorher
+- `js/erkennung.js`: erkennt eingetragene Flächen, Felder aus der Karte und selbst umfahrene Runden
+- `js/schritte.js`: Küchentest, `js/karte.js`: zeichnet die Karte, `js/geo.js`: Geometrie in Metern
+- `js/db.js`: IndexedDB mit `felder`, `steine`, `fahrten`, dazu Sicherung als Datei
+- `js/mitteilung.js`, `js/update.js`, `sw.js`, `stempel.mjs`: Mitteilungen, Offline-Betrieb, Updates
+- `daten/gebiet.json`: Karte und vorerkannte Felder, gebaut von `werkstatt/gebiet.py`
+
+## Startgebiet
+
+Rechteck um Stockum-Püschen, Elbingen, Mähren und Roßbach (Westerwald). Für mehr Gebiet `RECHTECK` in `werkstatt/gebiet.py` vergrößern, Skript ausführen, neu stempeln.
+
+## Grenzen
+
+- Handy-GPS ist im Freien meist auf 3 bis 5 Meter genau. Die App glättet, verbreitert die Warnspur um den gemeldeten Fehler und mittelt Steine, die mehrmals getroffen werden.
+- Eine Web-App bekommt im Hintergrund kein GPS. Beim Fahren muss sie offen sein, den Bildschirm hält sie selbst wach.
+- Feldgrenzen stammen aus Satellitenbildern und OpenStreetMap, nicht aus dem Kataster.
+- Die App ersetzt nicht den Blick aufs Feld.
+
+## Quellen
+
+- Karte: © OpenStreetMap-Mitwirkende, über Overture Maps. `daten/gebiet.json` ist daraus abgeleitet und steht unter der [ODbL](https://opendatacommons.org/licenses/odbl/).
+- Feldgrenzen: [Fields of The World, Global Data 2nd Edition](https://source.coop/ftw/global-data-2e), 2025, Taylor Geospatial und Microsoft AI for Good, CC BY 4.0, bearbeitet.
+- Luftbild (nur online): © GeoBasis-DE / LVermGeoRP, dl-de/by-2-0, www.lvermgeo.rlp.de
+- Schrift Mona Sans: SIL Open Font License (`fonts/LICENSE.txt`)

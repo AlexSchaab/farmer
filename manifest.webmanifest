@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Ackerlotse – Steinkarte",
+  "short_name": "Ackerlotse",
+  "description": "Steinkarte für Landwirte: Steine beim Mähen merken und rechtzeitig gewarnt werden",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1a211f",
+  "theme_color": "#1a211f",
+  "categories": ["productivity", "navigation"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

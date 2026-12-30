@@ -1,0 +1,313 @@
+// Oberfläche: Karte, Flächen eintragen, Fahrt starten, Küchentest, Einstellungen.
+import { behalte, beiFehler, bestand, entferne, ladeAlles, neueId, setze, sicherung, spieleEin } from './db.js';
+import { Fahrt } from './fahrt.js';
+import { flaeche, hektar, inFlaeche, innenpunkt, kasten, vereinfacheRing, weite, zurStrecke } from './geo.js';
+import { Gebiet, Karte } from './karte.js';
+import { audio, el, knopf, melde, speicher, stelle, ton, werte } from './kern.js';
+import { erlaube, stand, teileMit } from './mitteilung.js';
+import { gps } from './ortung.js';
+import { lenkOrtung, schrittOrtung, sensorenErlaubt } from './schritte.js';
+import { wacheUpdates } from './update.js';
+import { NEU, VERSION } from './version.js';
+
+const app = document.getElementById('app'), blatt = document.getElementById('blatt');
+const ZEICHEN = {
+  ort: '<path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="6"/>',
+  luft: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  mehr: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/>',
+  liste: '<path d="M4 4h7v9H4zM14 4h6v5h-6zM14 12h6v8h-6zM4 16h7v4H4z"/>',
+  stift: '<path d="M5 19 3 5l11-2 7 9-6 8z"/><circle cx="5" cy="19" r="1.6"/><circle cx="14" cy="3.4" r="1.6"/><circle cx="21" cy="12" r="1.6"/>',
+};
+const bild = (n) => el('span.zeichen', { html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ZEICHEN[n]}</svg>` });
+
+let karte, gebiet, fahrt = null, hausGps = null, folge = false, wahl = null, zeichnung = null, modus = null, updates = null, installieren = null;
+const steineIn = (f) => bestand.steine.filter((s) => !s.test && inFlaeche(f, [s.x, s.y]));
+const qmVon = (f) => f.teile.reduce((s, t) => s + flaeche(t), 0);
+const grenzen = (teile) => kasten(teile.flat());
+const anzahl = (n) => n === 1 ? '1 Steinpunkt' : `${n} Steinpunkte`;
+const datum = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+
+// ---- Blatt von unten ----
+function schliesse() { const z = blatt.zu; blatt.zu = null; blatt.replaceChildren(); blatt.className = ''; if (wahl) { wahl = null; karte?.neu(); } z?.(); }
+/** knoepfe: [[Text, Aktion, Klasse]]. offen: Karte bleibt bedienbar. */
+function zeige(titel, inhalt, knoepfe = [], { zu, offen = false } = {}) {
+  blatt.zu = zu ?? null; blatt.className = offen ? 'offen' : '';
+  const kasten2 = el('section.kasten', { role: 'dialog', 'aria-label': titel, tabindex: '-1' }, el('header', el('h2', titel), knopf('×', schliesse, 'schliessen', { 'aria-label': 'Schließen' })), el('div.inhalt', inhalt), knoepfe.length > 0 && el('footer', knoepfe.map(([t, a, k = '']) => knopf(t, a, k))));
+  blatt.replaceChildren(...(offen ? [] : [el('div.decke', { onclick: schliesse })]), kasten2); kasten2.focus({ preventScroll: true });
+  return kasten2;
+}
+
+// ---- Startansicht ----
+function haus() {
+  fahrt = null; zeichnung = null; modus = null;
+  const leer = !bestand.felder.length;
+  app.replaceChildren(el('div.haus',
+    el('div.marke', el('b', 'Ackerlotse'), el('span', leer ? 'Tippe auf der Karte auf dein Feld' : `${bestand.felder.length} ${bestand.felder.length === 1 ? 'Fläche' : 'Flächen'}, ${anzahl(bestand.steine.filter((s) => !s.test).length)}`)),
+    el('div.leiste', knopf(bild('ort'), findeMich, 'rund', { 'aria-label': 'Meinen Standort zeigen' }), knopf(bild('luft'), schalteLuft, `rund${werte.luftbild ? ' an' : ''}`, { 'aria-label': 'Luftbild', 'aria-pressed': werte.luftbild }), knopf(bild('mehr'), einstellungen, 'rund', { 'aria-label': 'Einstellungen' })),
+    el('div.fuss', el('div.reihe', knopf([bild('liste'), 'Flächen'], liste, 'glas'), knopf([bild('stift'), 'Selbst einzeichnen'], () => zeichneNeu(), 'glas')), knopf('Losfahren', () => losfahren(), 'haupt gross'), knopf('Küchentest', kuechenWahl, 'leise'))));
+  karte.gesperrt = false; karte.luftbild = werte.luftbild; karte.male = maleHaus; karte.neu();
+}
+function maleHaus() {
+  karte.grund(); karte.meine(bestand.felder, wahl?.feld);
+  if (wahl?.ringe) karte.auswahl(wahl.ringe);
+  if (zeichnung) maleZeichnung(); else karte.steine(bestand.steine.filter((s) => !s.test));
+  const l = hausGps?.lage(); if (l) karte.ich([l.x, l.y], l.kurs, l.genau);
+  karte.ortsnamen();
+}
+const alles = () => bestand.felder.length ? grenzen(bestand.felder.flatMap((f) => f.teile)) : gebiet?.rahmen ?? [-1000, -1000, 1000, 1000];
+
+function gpsMeldung(art) {
+  if (art === 'verboten') melde('Der Standort ist gesperrt. Bitte in den Einstellungen des Browsers erlauben.', 6000);
+  if (art === 'weg') gpsWeg ??= setTimeout(() => melde('Gerade kein GPS-Signal.'), 5000); // kurze Aussetzer nicht melden
+  else { clearTimeout(gpsWeg); gpsWeg = null; }
+}
+let gpsWeg = null;
+function hausOrtung() { if (!hausGps) hausGps = gps(gpsMeldung); }
+function hausStopp() { hausGps?.stopp(); hausGps = null; folge = false; clearTimeout(gpsWeg); gpsWeg = null; }
+function findeMich() {
+  hausOrtung(); folge = true; const l = hausGps.lage();
+  if (l) springe(l); else melde('Suche deinen Standort …');
+}
+function springe(l) {
+  folge = false;
+  if (gebiet && !gebiet.drinnen([l.x, l.y])) { melde('Du bist außerhalb des Startgebiets im Westerwald. Hier gibt es noch keine Karte.', 5000); if (!karte.luftbild) return; }
+  karte.mitte = [l.x, l.y]; karte.s = Math.max(karte.s, 1.2); karte.neu();
+}
+setInterval(() => { if (fahrt || !hausGps || document.hidden) return; const l = hausGps.lage(); if (!l) return; if (folge) springe(l); karte.neu(); }, 500);
+function schalteLuft() { stelle('luftbild', !werte.luftbild); if (werte.luftbild && !navigator.onLine) melde('Das Luftbild braucht Internet.'); haus(); }
+
+// ---- Tippen auf die Karte ----
+function tipp(p, nah) {
+  if (fahrt) return;
+  if (zeichnung) return tippZeichnung(p, nah);
+  if (modus?.art === 'stein') { const s = { id: neueId(), x: p[0], y: p[1], r: 1, n: 1, am: Date.now(), zuletzt: Date.now(), hand: true }; setze('steine', s); ton.stein(); karte.neu(); modus.liste.push(s.id); return; }
+  if (modus?.art === 'teil') return tippTeil(p);
+  if (karte.s > .09) {
+    const stein = bestand.steine.filter((s) => !s.test).map((s) => [weite([s.x, s.y], p), s]).sort((a, b) => a[0] - b[0])[0];
+    if (stein && stein[0] < nah) return steinBlatt(stein[1]);
+  }
+  const f = bestand.felder.find((x) => inFlaeche(x, p)); if (f) return feldBlatt(f);
+  const v = gebiet?.feldBei(p); if (v && karte.s > .035) { if (karte.s < .2) karte.zeige(v.kasten, undefined, 2); return vorschlagBlatt(v); }
+  if (blatt.firstChild) schliesse();
+}
+const ART = ['Feld', 'Wiese', 'Acker', 'Obstwiese'];
+function nameFuer(ring) { const ort = gebiet?.naherOrt(innenpunkt(ring)) ?? 'Fläche'; let n = 1; while (bestand.felder.some((f) => f.name === `${ort} ${n}`)) n++; return `${ort} ${n}`; }
+function vorschlagBlatt(v) {
+  const ort = gebiet.naherOrt(innenpunkt(v.ring));
+  zeige(`${ART[v.art]}${ort ? ` bei ${ort}` : ''}`, [el('p.gross', hektar(flaeche(v.ring))), el('p.matt', 'Die Grenze kommt aus Satellitenbildern und OpenStreetMap. Du kannst sie nach dem Eintragen anpassen.')], [['Als meine Fläche eintragen', () => benenne([v.ring]), 'haupt']], { offen: true });
+  wahl = { ringe: [v.ring] }; karte.neu();
+}
+/** Fragt nach dem Namen und speichert. danach(feld) statt des Feldblatts. */
+function benenne(teile, { feld = null, danach } = {}) {
+  const eingabe = el('input', { type: 'text', value: feld?.name ?? nameFuer(teile[0]), maxlength: '40', 'aria-label': 'Name der Fläche', enterkeyhint: 'done', autocomplete: 'off' });
+  const fertig = async () => {
+    const f = { ...feld, id: feld?.id ?? neueId(), name: eingabe.value.trim() || nameFuer(teile[0]), teile, am: feld?.am ?? Date.now() }; delete f.punkt;
+    await setze('felder', f); behalte(); ton.gut(); schliesse(); melde(feld ? 'Gespeichert' : `„${f.name}“ ist eingetragen`);
+    if (danach) danach(f); else { haus(); feldBlatt(f); }
+  };
+  eingabe.addEventListener('keydown', (e) => { if (e.key === 'Enter') fertig(); });
+  zeige('Wie heißt die Fläche?', [eingabe, el('p.matt', hektar(teile.reduce((s, t) => s + flaeche(t), 0)))], [['Speichern', fertig, 'haupt']]);
+  wahl = { ringe: teile }; if (!fahrt) karte.neu(); eingabe.select();
+}
+function feldBlatt(f) {
+  const steine = steineIn(f), n = steine.filter((s) => s.art !== 'strecke').length, strecken = new Set(steine.map((s) => s.gruppe).filter(Boolean)).size;
+  if (karte.s < .15) karte.zeige(grenzen(f.teile), undefined, 3);
+  zeige(f.name, [
+    el('div.kacheln', el('span', el('b', hektar(qmVon(f))), 'Größe'), el('span', el('b', String(n)), n === 1 ? 'Stein' : 'Steine'), el('span', el('b', String(strecken)), strecken === 1 ? 'Steinstrecke' : 'Steinstrecken')),
+    el('p.matt', f.zuletzt ? `Zuletzt befahren am ${datum(f.zuletzt)}` : 'Noch nicht befahren'),
+    el('div.taten', knopf('Steine von Hand setzen', () => steineSetzen(f)), knopf('Grenze anpassen', () => zeichneNeu(f)), knopf('Teilfläche dazunehmen', () => teilDazu(f)), knopf('Umbenennen', () => benenne(f.teile, { feld: f })), knopf('Löschen', () => loescheFeld(f), 'rot')),
+  ], [['Hier losfahren', () => losfahren(f), 'haupt'], ['Küchentest', () => kuechenBlatt(f)]], { offen: true });
+  wahl = { feld: f }; karte.neu();
+}
+function loescheFeld(f) {
+  const steine = bestand.steine.filter((s) => inFlaeche(f, [s.x, s.y]));
+  const weg = async (mit) => { if (mit) await entferne('steine', ...steine.map((s) => s.id)); await entferne('felder', f.id); schliesse(); haus(); melde('Gelöscht'); };
+  zeige(`„${f.name}“ löschen?`, el('p', steine.length ? `Auf der Fläche sind ${anzahl(steine.length)} gemerkt.` : 'Das lässt sich nicht rückgängig machen.'), [...(steine.length ? [['Nur die Fläche löschen', () => weg(false), 'rot'], ['Fläche und Steine löschen', () => weg(true), 'rot']] : [['Löschen', () => weg(false), 'rot']]), ['Behalten', () => feldBlatt(f)]]);
+}
+function steinBlatt(s) {
+  const gruppe = s.gruppe ? bestand.steine.filter((x) => x.gruppe === s.gruppe) : [s];
+  zeige(s.gruppe ? 'Steinige Strecke' : 'Stein', el('p', s.gruppe ? `Gemerkt am ${datum(s.am)}, etwa ${gruppe.length * 3} m lang.` : `Gemerkt am ${datum(s.am)}${s.n > 1 ? `, schon ${s.n}× getroffen` : ''}${s.hand ? ', von Hand gesetzt' : s.genau ? `, GPS ±${Math.round(s.genau)} m` : ''}.`),
+    [['Geräumt, weg damit', async () => { await entferne('steine', ...gruppe.map((x) => x.id)); schliesse(); haus(); melde('Entfernt'); }, 'haupt'], ['Bleibt liegen', schliesse]], { offen: true });
+  wahl = { stein: s };
+}
+function liste() {
+  const f = [...bestand.felder].sort((a, b) => (b.zuletzt ?? b.am) - (a.zuletzt ?? a.am));
+  zeige('Meine Flächen', f.length ? [el('p.matt', `Zusammen ${hektar(f.reduce((s, x) => s + qmVon(x), 0))}`), el('div.liste', f.map((x) => knopf([el('b', x.name), el('span', `${hektar(qmVon(x))} · ${anzahl(steineIn(x).length)}`)], () => { karte.zeige(grenzen(x.teile), undefined, 3); feldBlatt(x); })))]
+    : [el('p', 'Noch keine Fläche eingetragen.'), el('p.matt', 'Tippe auf der Karte auf dein Feld. Die Grenzen sind für das Gebiet zwischen Stockum-Püschen, Elbingen, Mähren und Roßbach schon da.')], [['Zur Karte', schliesse, 'haupt']]);
+}
+
+// ---- Werkzeuge auf der Karte ----
+function werkzeug(text, ...knoepfe) { schliesse(); app.replaceChildren(el('div.haus', el('div.marke.lang', text), el('div.leiste', knopf(bild('luft'), () => { stelle('luftbild', !werte.luftbild); karte.luftbild = werte.luftbild; karte.neu(); }, 'rund', { 'aria-label': 'Luftbild' })), el('div.fuss', el('div.reihe', knoepfe)))); karte.neu(); }
+function steineSetzen(f) { modus = { art: 'stein', liste: [] }; karte.zeige(grenzen(f.teile), [90, 30, 130, 30], 6); werkzeug('Tippe dorthin, wo Steine liegen.', knopf('Letzten zurück', async () => { const id = modus.liste.pop(); if (id) { await entferne('steine', id); karte.neu(); } }, 'glas'), knopf('Fertig', () => { haus(); feldBlatt(f); }, 'haupt')); }
+function teilDazu(f) { modus = { art: 'teil', feld: f }; werkzeug('Tippe auf die Nachbarfläche, die dazugehört.', knopf('Fertig', () => { const x = modus.feld; haus(); feldBlatt(x); }, 'haupt')); wahl = { feld: f }; karte.neu(); }
+async function tippTeil(p) {
+  const v = gebiet?.feldBei(p); if (!v || bestand.felder.some((f) => inFlaeche(f, p))) { melde('Hier ist kein freies Feld erkannt.'); return; }
+  const f = { ...modus.feld, teile: [...modus.feld.teile, v.ring] }; delete f.punkt; await setze('felder', f); modus.feld = f; wahl = { feld: f }; ton.gut(); karte.neu(); melde(`Dazugenommen, jetzt ${hektar(qmVon(f))}`);
+}
+/** Neue Fläche einzeichnen oder eine bestehende anpassen */
+function zeichneNeu(f = null) {
+  modus = null; zeichnung = { feld: f, teile: f ? f.teile.map((t) => vereinfacheRing(t, .8).map((p) => [...p])) : [[]], zug: null };
+  if (f) karte.zeige(grenzen(f.teile), [90, 40, 130, 40], 6);
+  const fertig = () => {
+    const t = zeichnung.teile.filter((r) => r.length > 2 && flaeche(r) > 50); if (!t.length) { melde('Setze mindestens drei Ecken.'); return; }
+    const alt = zeichnung.feld; zeichnung = null;
+    if (alt) { const neu = { ...alt, teile: t }; delete neu.punkt; setze('felder', neu); haus(); feldBlatt(neu); melde('Grenze gespeichert'); } else { haus(); benenne(t); }
+  };
+  werkzeug(f ? 'Ecken ziehen. Kleine Punkte ziehen macht neue Ecken, eine Ecke antippen löscht sie.' : 'Tippe die Ecken deiner Fläche der Reihe nach an.', !f && knopf('Letzte Ecke zurück', () => { zeichnung.teile[0].pop(); karte.neu(); }, 'glas'), knopf('Abbrechen', () => { haus(); if (f) feldBlatt(f); }, 'glas'), knopf('Fertig', fertig, 'haupt'));
+  if (!f && karte.s < .3) melde('Zoome zuerst nah an dein Feld heran.');
+}
+const mitten = (r) => r.length < 3 ? [] : r.map((p, i) => { const q = r[(i + 1) % r.length]; return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; });
+function maleZeichnung() {
+  for (const r of zeichnung.teile) { if (r.length > 2) karte.auswahl([r]); else if (r.length) karte.linie(r); for (const m of mitten(r)) karte.griff(m, false); for (const p of r) karte.griff(p, true); }
+}
+function zieheEcke(art, p) {
+  if (!zeichnung) return false;
+  if (art === 'start') {
+    const nah = 24 / karte.s; let best = null;
+    for (const r of zeichnung.teile) { r.forEach((q, i) => { const w = weite(q, p); if (w < nah && (!best || w < best.w)) best = { w, r, i }; }); }
+    if (!best) for (const r of zeichnung.teile) mitten(r).forEach((q, i) => { const w = weite(q, p); if (w < nah * .7 && (!best || w < best.w)) best = { w, r, i, neu: q }; });
+    zeichnung.zug = best; return !!best;
+  }
+  const z = zeichnung.zug; if (!z) return true;
+  if (art === 'zug') { if (z.neu) { z.r.splice(z.i + 1, 0, [...z.neu]); z.i++; z.neu = null; } z.r[z.i] = p; karte.neu(); }
+  if (art === 'ende') zeichnung.zug = null;
+  return true;
+}
+function tippZeichnung(p, nah) {
+  for (const r of zeichnung.teile) { const i = r.findIndex((q) => weite(q, p) < nah); if (i >= 0) { if (r.length > 3 || !zeichnung.feld) r.splice(i, 1); karte.neu(); return; } }
+  if (zeichnung.feld) return;
+  const r = zeichnung.teile[0]; ton.tipp();
+  // Beim Einzeichnen kommt die Ecke ans Ende, eine nachträgliche auf die nächstgelegene Kante.
+  const kante = r.length > 3 ? r.map((q, i) => [zurStrecke(p, q, r[(i + 1) % r.length]), i]).sort((a, b) => a[0] - b[0])[0] : null;
+  if (kante && kante[0] < nah * .6) r.splice(kante[1] + 1, 0, p); else r.push(p);
+  karte.neu();
+}
+
+// ---- Fahren ----
+function losfahren(f = null) {
+  audio(); schliesse(); hausStopp(); app.replaceChildren();
+  if (stand() === 'default' && !speicher.lies('mitteilungGefragt', false)) { speicher.setze('mitteilungGefragt', true); erlaube(); }
+  behalte();
+  fahrt = new Fahrt({
+    karte, quelle: gps(gpsMeldung), feld: null, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
+    beiVorschlag: (v) => { ton.gut(); frage(`Neue Fläche: ${ART[v.art]}, ${hektar(flaeche(v.ring))}`, 'Du fährst gerade auf einem Feld, das noch nicht eingetragen ist.', [v.ring]); },
+    beiRunde: (ring) => { ton.gut(); frage(`Runde geschlossen: ${hektar(flaeche(ring))}`, 'Du hast eine Fläche umfahren, die noch nicht eingetragen ist.', [ring]); },
+  });
+  if (f) melde(`Fahr los. „${f.name}“ wird erkannt, sobald du drauf bist.`);
+}
+/** Kleine Frage während der Fahrt. Ein Tipp trägt die Fläche ein, umbenennen geht später in Ruhe. */
+function frage(titel, text, teile) {
+  const name = nameFuer(teile[0]);
+  const karteUnten = el('div.frage', { role: 'alertdialog', 'aria-label': titel }, el('div', el('b', titel), el('span', text)), el('div.reihe', knopf('Nein', () => karteUnten.remove(), 'glas'), knopf(`Als „${name}“ eintragen`, async () => {
+    const f = { id: neueId(), name, teile, am: Date.now() }; karteUnten.remove(); await setze('felder', f); fahrt?.setzeFeld(f); ton.gut(); melde(`„${name}“ ist eingetragen`);
+  }, 'haupt')));
+  app.querySelector('.frage')?.remove(); app.querySelector('.fahrt')?.append(karteUnten);
+}
+function bilanz(b) {
+  haus(); if (b.ort) { karte.mitte = [b.ort.x, b.ort.y]; karte.s = 1.5; karte.neu(); }
+  const min = Math.max(1, Math.round(b.dauer / 60_000)), wert = (z, t) => el('span', el('b', z), t);
+  if (b.test) {
+    const test = bestand.steine.filter((s) => s.test);
+    zeige('Test beendet', el('p', test.length ? `Teststeine auf der Karte: ${test.length}. Sie erscheinen nur im Küchentest, nie bei einer echten Fahrt.` : 'Es liegen keine Teststeine.'), [['Nochmal', () => kuechenBlatt(b.feld), 'haupt'], ...(test.length ? [['Teststeine löschen', async () => { await entferne('steine', ...test.map((s) => s.id)); schliesse(); melde('Teststeine gelöscht'); }]] : []), ['Fertig', schliesse]]);
+    return;
+  }
+  const f = b.feld && bestand.felder.find((x) => x.id === b.feld.id);
+  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), 'gemäht, grob'), wert(String(b.steine), 'neue Steine'), wert(`${min} min`, 'Dauer')), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : [])]);
+}
+
+// ---- Küchentest ----
+function kuechenWahl() {
+  if (!bestand.felder.length) { zeige('Küchentest', [el('p', 'Such dir zuerst eine Fläche aus: auf der Karte auf ein Feld tippen und eintragen, oder selbst einzeichnen.'), el('p.matt', 'Danach kannst du dort Steine setzen und in der Küche darauf zugehen.')], [['Zur Karte', schliesse, 'haupt']]); return; }
+  if (bestand.felder.length === 1) return kuechenBlatt(bestand.felder[0]);
+  zeige('Küchentest: auf welcher Fläche?', el('div.liste', bestand.felder.map((f) => knopf([el('b', f.name), el('span', hektar(qmVon(f)))], () => kuechenBlatt(f)))));
+}
+function kuechenBlatt(f) {
+  const stufen = el('div.wahl', { role: 'group', 'aria-label': 'Meter je Schritt' }, [2, 3.5, 6].map((m) => { const k = knopf(`${String(m).replace('.', ',')} m`, () => { stelle('schritt', m); for (const x of stufen.children) x.setAttribute('aria-pressed', x === k); }, '', { 'aria-pressed': werte.schritt === m }); return k; }));
+  zeige('Küchentest', [
+    el('p', `Du stehst virtuell mitten auf „${f.name}“. Drinnen ist GPS viel zu ungenau, deshalb zählt die App deine Schritte und nutzt den Kompass.`),
+    el('ol', el('li', 'Handy flach vor dich halten, oben zeigt nach vorn.'), el('li', 'Ein paar Schritte gehen und auf STEIN tippen.'), el('li', 'Weggehen, umdrehen, wieder darauf zugehen: Die App warnt.')),
+    el('label.zeile', '1 Schritt zählt als', stufen), el('p.matt', 'Gewarnt wird im Test ab 12 m vor dem Stein.'),
+  ], [['Mit Schritten gehen', () => kueche(f, 'schritte'), 'haupt'], ['Mit dem Finger lenken', () => kueche(f, 'lenken')]]);
+}
+async function kueche(f, art) {
+  audio(); const erlaubt = art === 'schritte' ? sensorenErlaubt() : true; // muss noch im Tipp starten
+  if (!await erlaubt) { melde('Ohne Bewegungssensoren geht nur „Mit dem Finger lenken“.', 5000); return; }
+  schliesse(); hausStopp(); app.replaceChildren();
+  const start = innenpunkt(f.teile.reduce((a, b) => flaeche(b) > flaeche(a) ? b : a));
+  const quelle = art === 'schritte' ? schrittOrtung(start, werte.schritt) : lenkOrtung(start), diese = fahrt = new Fahrt({ karte, quelle, test: art, feld: f, vorschlag: () => null, beiEnde: bilanz });
+  if (art === 'schritte') setTimeout(() => { if (fahrt !== diese || quelle.daten) return; diese.ende(); kuechenBlatt(f); melde('Dieses Gerät meldet keine Bewegung. Nimm „Mit dem Finger lenken“.', 6000); }, 3000);
+}
+
+// ---- Einstellungen ----
+function schalter(text, k, danach) { const b = knopf('', () => { stelle(k, !werte[k]); b.setAttribute('aria-checked', werte[k]); danach?.(); }, 'schalter', { role: 'switch', 'aria-checked': werte[k], 'aria-label': text }); return el('div.zeile', text, b); }
+function zahl(text, k, min, max, schritt, einheit) {
+  const a = el('output'), stell = (d) => { stelle(k, Math.round(Math.max(min, Math.min(max, werte[k] + d)) * 10) / 10); zeig(); }, zeig = () => { a.textContent = `${String(werte[k]).replace('.', ',')} ${einheit}`; }; zeig();
+  return el('div.zeile', text, el('div.zahl', knopf('−', () => stell(-schritt), '', { 'aria-label': `${text} kleiner` }), a, knopf('+', () => stell(schritt), '', { 'aria-label': `${text} größer` })));
+}
+function einstellungen() {
+  const such = knopf('Nach neuer Version suchen', async () => { such.disabled = true; such.textContent = 'Suche läuft …'; const r = await updates?.suche() ?? 'ohne'; such.textContent = { neu: 'Neue Version wird geladen', aktuell: 'Du hast die neueste Version', offline: 'Gerade kein Internet', ohne: 'Hier nicht möglich' }[r]; });
+  const thema = el('div.wahl', { role: 'group', 'aria-label': 'Darstellung' }, [['auto', 'Wie Handy'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([w, t]) => knopf(t, () => { stelle('thema', w); faerbe(); for (const x of thema.children) x.setAttribute('aria-pressed', x.textContent === t); }, '', { 'aria-pressed': werte.thema === w })));
+  const datei = el('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => { try { const d = await spieleEin(await datei.files[0].text()); schliesse(); haus(); karte.zeige(alles()); melde(`Eingelesen: ${d.felder.length} Flächen, ${anzahl(d.steine.length)}`); } catch (e) { melde(e instanceof SyntaxError ? 'Das ist keine Ackerlotse-Sicherung.' : e.message, 5000); } } });
+  zeige('Einstellungen', [
+    el('h3', 'Mähwerk und Warnung'), zahl('Arbeitsbreite', 'breite', 1, 12, .5, 'm'), zahl('Mähwerk vor dem Handy', 'versatz', -10, 10, .5, 'm'), el('p.matt', 'Minus heißt: Das Mähwerk hängt hinten.'), zahl('Warnen ab', 'abstand', 10, 80, 5, 'm'), el('p.matt', 'Bei schneller Fahrt warnt die App früher, mindestens 6 Sekunden vorher.'),
+    schalter('Töne', 'ton'), schalter('Ansage mit Stimme', 'sprache', () => { if (!werte.sprache) window.speechSynthesis?.cancel(); }),
+    el('h3', 'Mitteilungen'), mitteilungZeile(),
+    el('h3', 'Darstellung'), thema,
+    el('h3', 'App'), installHilfe(), such, el('p.matt', `Version ${VERSION}. Neue Versionen lädt die App von selbst und startet nie während einer Fahrt neu.`),
+    el('h3', 'Daten'), el('div.taten', knopf('Alles sichern', sichere), knopf('Sicherung einlesen', () => datei.click())), datei,
+    el('p.matt', 'Flächen, Steine und Fahrten liegen nur auf diesem Gerät. Beim Luftbild sieht der Kartendienst des Landes, welchen Ausschnitt du lädst.'),
+    el('h3', 'Quellen'), el('p.matt', 'Karte: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Feldgrenzen: Fields of The World 2025, Taylor Geospatial und Microsoft (CC BY 4.0), bearbeitet. Luftbild: © GeoBasis-DE / LVermGeoRP, dl-de/by-2-0.'),
+  ], [['Fertig', schliesse, 'haupt']]);
+}
+function mitteilungZeile() {
+  const box = el('div'), neu = () => {
+    const s = stand();
+    box.replaceChildren(...(s === 'granted' ? [knopf('Mitteilung ausprobieren', async () => { if (!await teileMit('Ackerlotse', 'So sieht eine Mitteilung aus.', 'probe', true)) melde('Das hat nicht geklappt. Bitte die App einmal neu öffnen.'); })]
+      : s === 'default' ? [knopf('Mitteilungen erlauben', async () => { await erlaube(); neu(); })]
+        : [el('p.matt', s === 'denied' ? 'Mitteilungen sind gesperrt. Du kannst sie in den Einstellungen des Handys wieder erlauben.' : 'Mitteilungen gehen auf dem iPhone erst, wenn die App auf dem Home-Bildschirm liegt.')]), el('p.matt', 'Lass die App beim Fahren offen, der Bildschirm bleibt an. Im Hintergrund bekommt eine Web-App kein GPS und kann nicht vor Steinen warnen.'));
+  };
+  neu(); return box;
+}
+async function sichere() {
+  const name = `ackerlotse-${new Date().toISOString().slice(0, 10)}.json`, f = new File([sicherung()], name, { type: 'application/json' });
+  try { if (navigator.canShare?.({ files: [f] }) && matchMedia('(pointer:coarse)').matches) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  const u = URL.createObjectURL(f), a = el('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10_000);
+}
+function installHilfe() {
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) return null;
+  if (installieren) return knopf('App installieren', async () => { const p = installieren; installieren = null; await p.prompt(); });
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  return el('p', apple ? 'Als App installieren: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.' : 'Als App installieren: im Menü des Browsers „App installieren“ wählen.');
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installieren = e; });
+
+const hellesHandy = matchMedia('(prefers-color-scheme: light)');
+function faerbe() { const hell = werte.thema === 'hell' || (werte.thema === 'auto' && hellesHandy.matches); document.documentElement.dataset.thema = hell ? 'hell' : 'dunkel'; document.querySelector('meta[name=theme-color]').content = hell ? '#e8eadd' : '#1a211f'; if (karte) { karte.dunkel = !hell; karte.neu(); } }
+hellesHandy.addEventListener('change', faerbe);
+
+// ---- Zurück-Taste: schließt erst Offenes und beendet nie aus Versehen eine Fahrt ----
+history.pushState(null, '');
+addEventListener('popstate', () => {
+  if (blatt.firstChild) schliesse(); else if (fahrt) melde('Die Fahrt läuft noch. Zum Aufhören „Fahrt beenden“ antippen.'); else if (zeichnung || modus) haus(); else { history.back(); return; }
+  history.pushState(null, '');
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && blatt.firstChild) schliesse(); });
+
+// ---- Start ----
+faerbe();
+beiFehler(() => melde('Speichern hat nicht geklappt. Ist der Gerätespeicher voll?', 6000));
+const [daten, land] = await Promise.allSettled([ladeAlles(), Gebiet.lade()]);
+gebiet = land.value ?? null;
+karte = new Karte(document.getElementById('karte'), gebiet);
+Object.assign(karte, { beiTipp: tipp, beiZug: zieheEcke, beiBewegung: () => { folge = false; }, beiLuftFehler: () => { stelle('luftbild', false); karte.luftbild = false; if (navigator.onLine) melde('Das Luftbild ist gerade nicht erreichbar. Du siehst wieder die gezeichnete Karte.', 5000); if (!fahrt && !zeichnung && !modus && !blatt.firstChild) haus(); else if (!fahrt) karte.neu(); } });
+faerbe(); haus(); karte.zeige(alles(), [80, 20, 240, 20], 2);
+if (gebiet && !bestand.felder.length) { karte.s = Math.max(karte.s, innerHeight / (gebiet.rahmen[3] - gebiet.rahmen[1])); karte.mitte = [2500, -100]; } // hochkant bildfüllend statt als schmaler Streifen
+document.fonts?.ready.then(() => karte.neu());
+if (daten.status === 'rejected') melde('Die gespeicherten Daten lassen sich nicht öffnen. Im privaten Modus geht das nicht.', 8000);
+else if (!gebiet) melde('Die Karte konnte nicht geladen werden. Bitte mit Internet neu öffnen.', 8000);
+navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted' && !fahrt) hausOrtung(); }).catch(() => {});
+
+const gesehen = speicher.lies('version', 0);
+if (gesehen && gesehen < VERSION) melde(`Neu: ${NEU}`, 7000);
+speicher.setze('version', VERSION);
+wacheUpdates({ frei: () => !fahrt && !zeichnung && !modus && !blatt.firstChild, melde, geladen: () => teileMit('Neue Version von Ackerlotse', 'Sie ist geladen und startet beim nächsten Öffnen.', 'version') }).then((u) => { updates = u; }).catch(() => {});

@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { drin, entpacke, flaeche, her, hin, innenpunkt, vereinfacheRing, weite, weiter } from '../js/geo.js';
+import { Filter } from '../js/ortung.js';
+import { Warner } from '../js/warner.js';
+import { Erkennung } from '../js/erkennung.js';
+import { Schrittzaehler } from '../js/schritte.js';
+import { pruefeSicherung } from '../js/db.js';
+
+const quadrat = (x, y, a) => [[x, y], [x + a, y], [x + a, y + a], [x, y + a]];
+let same = 7; const zufall = () => (same = same * 16807 % 2147483647) / 2147483647;
+const rausch = (s) => s * Math.sqrt(-2 * Math.log(zufall())) * Math.cos(2 * Math.PI * zufall());
+
+test('Meter und Grad passen zusammen', () => {
+  const p = hin(7.911, 50.5295), [lon, lat] = her(p);
+  assert.ok(Math.abs(lon - 7.911) < 1e-9 && Math.abs(lat - 50.5295) < 1e-9);
+  // Stockum-Püschen bis Elbingen: Großkreis zum Vergleich
+  const a = [7.903, 50.6041], b = [7.911, 50.5295], r = Math.PI / 180, h = Math.sin((b[1] - a[1]) * r / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin((b[0] - a[0]) * r / 2) ** 2;
+  assert.ok(Math.abs(weite(hin(...a), hin(...b)) / (2 * 6371000 * Math.asin(Math.sqrt(h))) - 1) < .003);
+});
+test('Flächen: Größe, innen, nach außen schieben', () => {
+  const q = quadrat(100, 100, 50); assert.equal(flaeche(q), 2500);
+  assert.ok(drin(q, [120, 120]) && !drin(q, [90, 120]));
+  assert.ok(Math.abs(flaeche(weiter(q, 2)) - 54 * 54) < 1e-6);
+  assert.ok(Math.abs(flaeche(weiter([...q].reverse(), 2)) - 54 * 54) < 1e-6);
+  const l = [[0, 0], [100, 0], [100, 10], [10, 10], [10, 100], [0, 100]]; assert.ok(drin(l, innenpunkt(l)));
+  assert.equal(vereinfacheRing([[0, 0], [25, .2], [50, 0], [50, 50], [0, 50]], 1).length, 4);
+});
+test('Vorerkannte Felder: alle brauchbar, Startorte dabei, Tipp trifft genau ein Feld', () => {
+  const d = JSON.parse(readFileSync(new URL('../daten/gebiet.json', import.meta.url)));
+  for (const o of ['Stockum-Püschen', 'Elbingen', 'Mähren', 'Roßbach']) assert.ok(d.orte.some(([n]) => n === o), o);
+  const ringe = d.felder.map(([, z]) => entpacke(z)); assert.ok(ringe.length > 3000);
+  for (const r of ringe) { assert.ok(r.length >= 3 && flaeche(r) > 1000); }
+  let doppelt = 0; for (let i = 0; i < ringe.length; i += 12) { const p = innenpunkt(ringe[i]); if (ringe.filter((r) => drin(r, p)).length > 1) doppelt++; } assert.ok(doppelt < 3, `${doppelt} doppelt`);
+});
+
+test('Filter: ruhiger und näher dran als rohes GPS, Kurs stimmt', () => {
+  const f = new Filter(); let roh = 0, glatt = 0, n = 0;
+  for (let t = 1; t <= 90; t++) {
+    const wahr = [3 * t * Math.sin(1), 3 * t * Math.cos(1)], m = [wahr[0] + rausch(1.5), wahr[1] + rausch(1.5)];
+    f.miss({ x: m[0], y: m[1], t: t * 1000, genau: 4 });
+    if (t > 15) { const l = f.lage(t * 1000); roh += weite(m, wahr); glatt += weite([l.x, l.y], wahr); n++; }
+  }
+  assert.ok(glatt < roh * .85, `${glatt / n} gegen ${roh / n}`);
+  assert.ok(Math.abs(f.lage(90_000).kurs - 1) < .25); assert.ok(Math.abs(f.lage(90_000).tempo - 3) < .8);
+  const a = f.lage(90_000), b = f.lage(91_000); assert.ok(weite([a.x, a.y], [b.x, b.y]) > 2, 'rechnet zwischen Messungen weiter');
+});
+test('Filter: ein Ausreißer zählt nicht, ein echter Ortswechsel schon', () => {
+  const f = new Filter(); for (let t = 1; t < 20; t++) f.miss({ x: 0, y: 0, t: t * 1000, genau: 4 });
+  assert.equal(f.miss({ x: 200, y: 0, t: 20_000, genau: 4 }), false); assert.ok(Math.abs(f.lage(20_000).x) < 1);
+  f.miss({ x: 200, y: 0, t: 21_000, genau: 4 }); f.miss({ x: 200, y: 0, t: 22_000, genau: 4 }); assert.ok(Math.abs(f.lage(22_000).x - 200) < 1);
+});
+
+const W = { versatz: 0, breite: 3, abstand: 25, sekunden: 6 }, lage = (y, kurs = 0, tempo = 2, x = 0) => ({ x, y, kurs, tempo, genau: 2 });
+test('Warnung: einmal ab 25 m, nach dem Umdrehen wieder', () => {
+  const w = new Warner(), s = [{ id: 'a', x: 0, y: 100, r: 1 }], neu = [];
+  for (let y = 0; y <= 115; y++) if (w.pruefe(lage(y), s, W).neu) neu.push(y);
+  assert.deepEqual(neu, [75]);
+  for (let y = 115; y >= 90; y--) if (w.pruefe(lage(y, Math.PI), s, W).neu) neu.push(-y);
+  assert.deepEqual(neu, [75, -115], 'auf dem Rückweg sofort, der Stein ist nur 15 m weg');
+});
+test('Warnung: Nachbarbahn bleibt still, Seite und Mähwerksversatz stimmen, schnell heißt früher', () => {
+  const w = () => new Warner();
+  assert.equal(w().pruefe(lage(0), [{ id: 'a', x: 6, y: 15, r: 1 }], W).naechster, null);
+  assert.equal(w().pruefe(lage(0), [{ id: 'a', x: -1.5, y: 15, r: 1 }], W).naechster.seite, 'links');
+  assert.equal(w().pruefe(lage(0, Math.PI / 2), [{ id: 'a', x: 15, y: -1.5, r: 1 }], W).naechster.seite, 'rechts');
+  assert.equal(w().pruefe(lage(0), [{ id: 'a', x: 0, y: 15, r: 1 }], { ...W, versatz: 4 }).naechster.weg, 10);
+  assert.ok(w().pruefe(lage(0, 0, 6), [{ id: 'a', x: 0, y: 34, r: 1 }], W).neu); assert.ok(!w().pruefe(lage(0, 0, 2), [{ id: 'a', x: 0, y: 34, r: 1 }], W).neu);
+});
+
+test('Erkennung: Feld aus der Karte erst nach 25 m, Vorbeifahren stört nicht, bekannte Fläche sofort', () => {
+  const v = { id: 1, ring: quadrat(0, 0, 100) }, felder = [], e = new Erkennung({ felder: () => felder, vorschlag: (p) => drin(v.ring, p) ? v : null });
+  const fahre = (von, nach) => { const aus = [], n = Math.ceil(weite(von, nach) / 2.5); for (let i = 0; i <= n; i++) { const a = e.punkt([von[0] + (nach[0] - von[0]) * i / n, von[1] + (nach[1] - von[1]) * i / n]); if (a) aus.push(a.art); } return aus; };
+  assert.deepEqual(fahre([2, -20], [2, 120]), []); assert.deepEqual(fahre([50, 120], [50, 60]), ['vorschlag']); assert.deepEqual(fahre([50, 60], [50, 20]), []);
+  felder.push({ id: 'f', teile: [quadrat(300, 0, 80)] }); assert.deepEqual(fahre([280, 40], [340, 40]), ['feld']);
+});
+test('Erkennung: umfahrene Runde wird zur Fläche, hin und her auf dem Weg nicht', () => {
+  const neu = () => new Erkennung({ felder: () => [], vorschlag: () => null, breite: 3 });
+  const lauf = (e, ecken) => { for (let i = 1; i < ecken.length; i++) { const [a, b] = [ecken[i - 1], ecken[i]], n = Math.ceil(weite(a, b) / 2.5); for (let k = 0; k < n; k++) { const r = e.punkt([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); if (r) return r; } } return null; };
+  const r = lauf(neu(), [[0, 0], [80, 0], [80, 60], [0, 60], [0, -5]]); assert.equal(r.art, 'runde'); assert.ok(Math.abs(flaeche(r.ring) - 83 * 63) < 600, String(flaeche(r.ring)));
+  assert.equal(lauf(neu(), [[0, 0], [200, 0], [200, 4], [0, 4]]), null);
+});
+test('Schritte: Gehen zählt, Stillstand nicht', () => {
+  const z = new Schrittzaehler(); let n = 0;
+  for (let t = 0; t < 5000; t += 20) if (z.miss(9.81 + rausch(.15), t)) n++; assert.equal(n, 0);
+  for (let t = 5000; t < 15_000; t += 20) if (z.miss(9.81 + 2.5 * Math.sin((t - 5000) / 600 * 2 * Math.PI) + rausch(.2), t)) n++;
+  assert.ok(n >= 15 && n <= 18, String(n));
+});
+test('Sicherung: nur passende Dateien', () => {
+  assert.throws(() => pruefeSicherung('{}')); assert.throws(() => pruefeSicherung(JSON.stringify({ app: 'ackerlotse', format: 1, felder: [{ id: 'a', name: 'x', teile: [[[0, 0]]] }], steine: [], fahrten: [] })));
+  assert.ok(pruefeSicherung(JSON.stringify({ app: 'ackerlotse', format: 1, felder: [{ id: 'a', name: 'x', teile: [quadrat(0, 0, 9)] }], steine: [{ id: 's', x: 1, y: 2 }], fahrten: [] })));
+});
+test('Stempel passt zum Stand der Dateien', () => { execFileSync(process.execPath, ['stempel.mjs', '--pruefen'], { cwd: new URL('..', import.meta.url) }); });

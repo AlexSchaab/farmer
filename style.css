@@ -1,0 +1,112 @@
+@font-face{font-family:"Mona Sans";src:url(fonts/mona-sans.woff2) format("woff2");font-weight:200 900;font-stretch:75% 125%;font-display:swap}
+:root{color-scheme:dark;--grund:#1a211f;--glas:rgba(24,31,29,.82);--glas2:rgba(255,255,255,.09);--kante:rgba(255,255,255,.14);--text:#f2f5ef;--matt:#b4beb5;--akzent:#ffd23f;--aufakzent:#1d1a08;--stein:#ff6a2b;--aufstein:#210a00;--rot:#ff8d78;--gut:#7fe39a;--mittel:#ffd23f;
+  --oben:env(safe-area-inset-top,0px);--unten:env(safe-area-inset-bottom,0px);--links:env(safe-area-inset-left,0px);--rechts:env(safe-area-inset-right,0px);--raus:cubic-bezier(.16,1,.3,1)}
+[data-thema=hell]{color-scheme:light;--grund:#e8eadd;--glas:rgba(252,252,246,.9);--glas2:rgba(28,40,30,.07);--kante:rgba(28,40,30,.16);--text:#1d2620;--matt:#525d54;--akzent:#17683f;--aufakzent:#fff;--stein:#d94208;--aufstein:#fff;--rot:#b3261e;--gut:#17683f;--mittel:#8a5a00}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overscroll-behavior:none}
+html{background:var(--grund)}
+@media (display-mode:standalone){html,body{height:100vh}}
+body{color:var(--text);font:500 17px/1.42 "Mona Sans",system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+h2,h3,p,ol{margin:0;padding:0}
+h2{font-size:23px;line-height:1.15;font-weight:750;font-stretch:108%;letter-spacing:-.01em;text-wrap:balance}
+h3{font-size:15px;font-weight:700;color:var(--matt);margin-top:14px}
+ol{padding-left:1.3em;display:grid;gap:6px}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--akzent);outline-offset:2px}
+.kasten:focus{outline:0}
+.matt{color:var(--matt);font-size:15px}
+#karte{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#quelle{position:fixed;right:calc(8px + var(--rechts));bottom:calc(2px + var(--unten)/2);font-size:10px;color:var(--matt);opacity:.85;pointer-events:none}
+#app{position:fixed;inset:0;pointer-events:none}
+#app button,#app .steuer,#app .frage{pointer-events:auto}
+.zeichen{display:inline-grid;width:22px;height:22px}.zeichen svg{width:100%;height:100%}
+
+.haus,.fahrt{position:absolute;inset:0;padding:calc(12px + var(--oben)) calc(12px + var(--rechts)) calc(16px + var(--unten)) calc(12px + var(--links))}
+.marke,.anzeige,.glas,.rund,.neben,.frage,.rueck{background:var(--glas);border:1px solid var(--kante);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3)}
+.marke{position:absolute;max-width:calc(100% - 92px);border-radius:18px;padding:9px 16px 10px}
+.marke b{display:block;font-size:20px;font-weight:800;font-stretch:118%;letter-spacing:-.02em;line-height:1.2}
+.marke span{font-size:14px;color:var(--matt)}
+.marke.lang{font-weight:600;font-size:16px;line-height:1.3}
+.leiste,.lupe{position:absolute;right:calc(12px + var(--rechts));display:grid;gap:10px}
+.rund{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-size:25px;line-height:1}
+.rund.an{background:var(--akzent);color:var(--aufakzent)}
+.fuss{position:absolute;left:calc(12px + var(--links));right:calc(12px + var(--rechts));bottom:calc(16px + var(--unten));display:grid;gap:10px;max-width:520px;margin:auto}
+.reihe{display:flex;gap:10px}.reihe>*{flex:1 1 auto}
+.glas{min-height:50px;border-radius:16px;padding:0 14px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:9px}
+.haupt{min-height:54px;border-radius:16px;padding:8px 18px;background:var(--akzent);color:var(--aufakzent);font-weight:750;line-height:1.2}
+.haupt.gross{min-height:68px;border-radius:20px;font-size:23px;font-weight:800;font-stretch:112%}
+.leise{justify-self:center;min-height:44px;padding:0 22px;border-radius:22px;font-weight:650;background:var(--glas)}
+button:active{transform:scale(.97)}
+button{transition:transform .12s var(--raus)}
+
+#blatt{position:fixed;inset:0;pointer-events:none;display:grid;align-items:end}
+#blatt>*{grid-area:1/1;pointer-events:auto}
+.decke{position:absolute;inset:0;background:rgba(8,12,10,.5)}
+.kasten{position:relative;width:100%;max-width:560px;margin:0 auto;max-height:calc(100dvh - 40px - var(--oben));display:flex;flex-direction:column;background:var(--grund);border:1px solid var(--kante);border-bottom:0;border-radius:26px 26px 0 0;box-shadow:0 -12px 44px rgba(0,0,0,.28);animation:hoch .34s var(--raus)}
+@keyframes hoch{from{transform:translateY(60px);opacity:0}}
+.kasten header{display:flex;justify-content:space-between;align-items:start;gap:12px;padding:18px 14px 8px 20px}
+.kasten h2{padding-top:7px;overflow-wrap:anywhere}
+.schliessen{flex:none;width:44px;height:44px;border-radius:50%;background:var(--glas2);font-size:24px;line-height:1}
+.inhalt{display:grid;gap:10px;padding:0 20px 14px;overflow-y:auto;overscroll-behavior:contain}
+.inhalt .gross{font-size:32px;font-weight:800;font-stretch:110%;line-height:1.1}
+.inhalt>button,.taten button,.inhalt>div:not([class])>button{min-height:46px;border-radius:14px;padding:6px 16px;background:var(--glas2);font-weight:650}
+.taten{display:flex;flex-wrap:wrap;gap:8px}.taten button{flex:1 1 auto}
+.kasten .rot{color:var(--rot)}
+footer{display:flex;flex-wrap:wrap;gap:10px;padding:8px 20px calc(18px + var(--unten))}
+footer button{flex:1 1 40%;min-height:54px;border-radius:16px;padding:8px 14px;font-weight:700;line-height:1.2;background:var(--glas2)}
+footer .haupt{background:var(--akzent)}
+.kacheln{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kacheln span{background:var(--glas2);border-radius:16px;padding:10px 12px;font-size:13px;color:var(--matt)}
+.kacheln b{display:block;font-size:21px;font-weight:800;line-height:1.2;color:var(--text);white-space:nowrap;font-stretch:88%}
+.liste{display:grid;gap:8px}
+.liste button{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:58px;padding:8px 16px;border-radius:16px;background:var(--glas2);text-align:left}
+.liste span{font-size:14px;color:var(--matt);text-align:right}
+.zeile{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:48px;font-weight:600}
+.zahl{display:flex;align-items:center;flex:none}.zahl button{width:46px;height:46px;border-radius:14px;background:var(--glas2);font-size:23px}.zahl output{min-width:74px;text-align:center;font-weight:750;font-variant-numeric:tabular-nums}
+.schalter{flex:none;position:relative;width:58px;height:34px;border-radius:17px;background:var(--kante);transition:background .2s}.schalter::after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .25s var(--raus)}.schalter[aria-checked=true]{background:var(--akzent)}.schalter[aria-checked=true]::after{transform:translateX(24px)}
+.wahl{display:flex;background:var(--glas2);border-radius:14px;padding:4px}.zeile .wahl{flex:none}.wahl button{flex:1 0 auto;min-height:42px;padding:0 12px;border-radius:11px;font-weight:650;white-space:nowrap}.wahl [aria-pressed=true]{background:var(--akzent);color:var(--aufakzent)}
+input[type=text]{width:100%;min-height:56px;border-radius:16px;border:2px solid var(--kante);background:var(--glas2);padding:0 16px;font-size:20px;font-weight:650;-webkit-user-select:text;user-select:text}
+input[type=text]:focus{outline:0;border-color:var(--akzent)}
+
+.anzeige{border-radius:20px;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:14px;max-width:620px}
+.kopfzeile b{display:block;font-size:18px;font-weight:750;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gps{font-size:13.5px;color:var(--matt);white-space:nowrap}.gps::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:currentColor}
+.gps.gut::before{color:var(--gut)}.gps.mittel::before{color:var(--mittel)}.gps.schlecht::before{color:var(--rot)}
+.zahlen{display:flex;gap:14px;text-align:right;font-variant-numeric:tabular-nums}.zahlen span{font-size:12px;color:var(--matt);white-space:nowrap}.zahlen b{display:block;font-size:18px;font-weight:750;line-height:1.2;color:var(--text)}
+.alarm{margin-top:10px;max-width:620px;border-radius:24px;background:var(--stein);color:var(--aufstein);padding:14px 20px 16px;display:flex;align-items:center;gap:18px;animation:alarm .4s var(--raus);box-shadow:0 10px 40px rgba(255,90,20,.35)}
+@keyframes alarm{from{transform:scale(.86);opacity:0}}
+.alarm>b{font-size:clamp(40px,13vw,62px);font-weight:850;font-stretch:88%;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:2.3em}
+.alarm>div:nth-child(2){flex:1;display:grid}.alarm strong{font-size:20px;font-weight:800;line-height:1.15}.alarm span{font-size:16px;font-weight:650}
+.alarm{position:relative;overflow:hidden}.balken{position:absolute;left:0;right:0;bottom:0;height:7px;background:rgba(0,0,0,.18)}.balken i{display:block;height:100%;background:currentColor;transform-origin:left;transition:transform .2s linear}
+.fahrt::after{content:"";position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 0 0 var(--stein);transition:box-shadow .25s}.fahrt.gefahr::after{box-shadow:inset 0 0 0 9px var(--stein)}
+.lupe{top:46%}
+.werkzeug{position:absolute;left:calc(12px + var(--links));right:calc(12px + var(--rechts));bottom:calc(18px + var(--unten));display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:12px;max-width:560px;margin:auto}
+.stein{width:min(44vw,186px);aspect-ratio:1;border-radius:50%;background:var(--stein);color:var(--aufstein);display:grid;place-content:center;border:6px solid var(--grund);box-shadow:0 0 0 3px var(--stein),0 12px 34px rgba(0,0,0,.4);touch-action:none}
+.stein b{font-size:31px;font-weight:850;font-stretch:112%;line-height:1}.stein small{font-size:14px;font-weight:650;margin-top:5px}
+.stein.treffer{animation:treffer .45s var(--raus)}@keyframes treffer{0%{box-shadow:0 0 0 3px var(--stein)}30%{transform:scale(.9)}100%{box-shadow:0 0 0 46px transparent}}
+.neben{min-height:68px;border-radius:20px;padding:8px 6px;font-weight:700;font-size:16px;line-height:1.2}.neben.an{background:var(--stein);color:var(--aufstein)}
+.rueck{position:absolute;left:50%;translate:-50%;bottom:calc(min(44vw,186px) + 36px + var(--unten));min-height:46px;border-radius:23px;padding:0 20px;font-weight:700}
+.steuer{position:absolute;left:calc(14px + var(--links));bottom:calc(min(44vw,186px) + 44px + var(--unten));width:124px;height:124px;border-radius:50%;background:var(--glas);border:2px solid var(--kante);display:grid;place-items:center;touch-action:none}.steuer i{width:54px;height:54px;border-radius:50%;background:var(--akzent)}
+.steuer::before{content:"▲";position:absolute;top:7px;font-size:12px;color:var(--matt)}
+.frage{position:absolute;left:calc(12px + var(--links));right:calc(12px + var(--rechts));bottom:calc(min(44vw,186px) + 36px + var(--unten));border-radius:22px;padding:14px;display:grid;gap:12px;max-width:520px;margin:auto;animation:hoch .34s var(--raus);z-index:2}
+.frage b{display:block;font-size:18px;font-weight:750;line-height:1.25}.frage span{font-size:15px;color:var(--matt)}
+#hinweis{position:fixed;z-index:9;left:50%;top:calc(84px + var(--oben));translate:-50% 0;width:max-content;max-width:min(88vw,460px);background:var(--text);color:var(--grund);border-radius:18px;padding:11px 18px;font-weight:650;font-size:16px;line-height:1.3;text-align:center;opacity:0;transform:translateY(-12px);pointer-events:none;transition:opacity .2s,transform .3s var(--raus)}#hinweis.da{opacity:1;transform:none}
+body:has(.fahrt) #hinweis{top:calc(186px + var(--oben))}
+
+body:has(.marke.lang) #hinweis{top:calc(112px + var(--oben))}
+
+/* Quer, wie in der Halterung im Schlepper: Knöpfe rechts am Rand, die Fahrbahn links bleibt frei. */
+@media (orientation:landscape) and (max-height:620px){
+  .fahrt .anzeige,.fahrt .alarm{max-width:min(56vw,560px)}
+  .werkzeug{left:auto;width:min(34vw,270px);margin:0;grid-template-columns:1fr 1fr;align-items:stretch}
+  .stein{grid-column:1/-1;grid-row:1;justify-self:center;width:min(50vh,190px)}
+  .lupe{top:calc(12px + var(--oben));grid-auto-flow:column}
+  .steuer,.rueck{bottom:calc(18px + var(--unten))}.rueck{left:40%}
+  .frage{bottom:calc(16px + var(--unten));right:auto;width:56vw}
+  .fuss{margin:0;max-width:400px}.kasten{margin:0;max-width:460px;margin-left:12px}
+  .leiste{grid-auto-flow:column}body:has(.fahrt) #hinweis{left:32%;top:calc(170px + var(--oben))}
+}
+@media (max-width:360px){.zahlen span:nth-child(2){display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

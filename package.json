@@ -1,0 +1,8 @@
+{
+  "name": "ackerlotse",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ackerlotse: Steinkarte für Landwirte als PWA, ohne Build-Schritt und ohne Abhängigkeiten",
+  "scripts": { "start": "python3 -m http.server 8000", "stempel": "node stempel.mjs", "test": "node --test" }
+}
