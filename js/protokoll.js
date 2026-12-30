@@ -8,8 +8,8 @@ import { VERSION } from './version.js';
 export const SPALTEN = { bewegung: 'ms,ax,ay,az (cm/s²)', lage: 'ms,alpha,beta,gamma (1/10 Grad),Bildschirm,Kompass iPhone (1/10 Grad)', kompass: 'ms,alpha,beta,gamma (1/10 Grad),Bildschirm,-', gps: 'ms,x,y,genau (dm),tempo (cm/s),kurs (1/10 Grad),alter (ms)', ort: 'ms,x,y (dm),kurs (1/100 rad),tempo (cm/s)' };
 
 export class Protokoll {
-  /** art: 'fahrt' | 'schritte' | 'lenken'. minuten: so viel bleibt im Speicher. mitte: Startpunkt im Küchentest */
-  constructor({ art, minuten, mitte = null, schritt = null }) { Object.assign(this, { art, mitte, schritt, dauer: minuten * 60_000, kanaele: {}, ereignisse: [], t0: performance.now(), start: Date.now() }); }
+  /** art: 'fahrt' | 'schritte' | 'lenken'. minuten: so viel bleibt im Speicher. mitte: Startpunkt im Küchentest. masse: Gerät und Abstände zum Handy */
+  constructor({ art, minuten, mitte = null, schritt = null, masse = null }) { Object.assign(this, { art, mitte, schritt, masse, dauer: minuten * 60_000, kanaele: {}, ereignisse: [], t0: performance.now(), start: Date.now() }); }
   nimm(kanal, t, ...zahlen) {
     const k = this.kanaele[kanal] ??= []; k.push([Math.round(t - this.t0), ...zahlen.map(Math.round)]);
     // Selten und am Stück aufräumen, damit es beim Messen nicht bremst.
@@ -30,7 +30,7 @@ export function baueBericht(p, steine, jetzt = Date.now()) {
     const weg = p.kanaele.ort ?? []; nah = steine.filter((s) => !s.test && weg.some(([, x, y]) => Math.hypot(x / 10 - s.x, y / 10 - s.y) < 100));
   }
   return {
-    id: neueId(), app: 'ackerlotse', typ: 'bericht', format: 1, am: jetzt, version: VERSION, art: p.art, notiz: '', dauer: jetzt - p.start, schritt: p.schritt,
+    id: neueId(), app: 'ackerlotse', typ: 'bericht', format: 1, am: jetzt, version: VERSION, art: p.art, notiz: '', dauer: jetzt - p.start, schritt: p.schritt, masse: p.masse,
     geraet: { kennung: navigator.userAgent, breite: globalThis.innerWidth, hoehe: globalThis.innerHeight, app: !!globalThis.matchMedia?.('(display-mode: standalone)').matches },
     steine: nah.map((s) => ({ id: s.id, x: rund(s.x - mx), y: rund(s.y - my), n: s.n, art: s.art, kat: s.kat, am: s.am })),
     ereignisse: p.ereignisse.map((e) => 'x' in e ? { ...e, x: rund(e.x - mx), y: rund(e.y - my) } : { ...e }), spalten: SPALTEN,

@@ -194,7 +194,7 @@ export class Karte {
     if (q.test) this.testRing(x, y, k * 1.35);
     if ((q.n ?? 1) > 1 && !klein) this.schrift(`${q.n}×`, x + k * 1.4, y - k, 11, 800);
   }
-  /** Gemähte Bahn: Punkte mit Kurs, Breite in Metern */
+  /** Bearbeitete Bahn: Punkte mit Kurs, Breite in Metern */
   bahn(weg, breite) {
     const g = this.g, k = this.sicht(), h = breite / 2; g.beginPath();
     for (let i = 1; i < weg.length; i++) {
@@ -204,7 +204,7 @@ export class Karte {
     }
     g.fillStyle = this.farbe('spur'); g.fill('nonzero');
   }
-  /** Warnkorridor vor dem Mähwerk */
+  /** Warnkorridor vor dem Gerät */
   korridor(werk, kurs, breite, weit, warnt) {
     const g = this.g, q = (v, s) => this.zu(voraus(voraus(werk, kurs, v), kurs + Math.PI / 2, s)), h = breite / 2, e = [q(0, -h), q(weit, -h), q(weit, h), q(0, h)]; if (e.some((p) => !p)) return;
     const f = this.farbe(warnt ? 'warn' : 'korridor'), a = q(0, 0), b = q(weit, 0), v = g.createLinearGradient(a[0], a[1], b[0], b[1]); v.addColorStop(0, `rgba(${f},.5)`); v.addColorStop(1, `rgba(${f},.03)`);

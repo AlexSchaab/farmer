@@ -8,6 +8,7 @@ if (b.app !== 'ackerlotse' || b.typ !== 'bericht') throw new Error('Das ist kein
 const lies = (k) => (b.kanaele[k] || '').split(';').filter(Boolean).map((z) => z.split(',').map(Number)), m = (v) => v.toFixed(1);
 console.log(`Bericht vom ${new Date(b.am).toLocaleString('de-DE')}, Version ${b.version}, ${b.art}, ${Math.round(b.dauer / 1000)} s`);
 console.log(`Gerät: ${b.geraet.kennung}\nNotiz: ${b.notiz || '-'}`);
+if (b.masse) console.log(`Gerät am Traktor: ${JSON.stringify(b.masse)}`);
 for (const k of Object.keys(b.kanaele)) { const z = lies(k); if (z.length > 1) console.log(`${k}: ${z.length} Werte, ${m((z.length - 1) / Math.max(.001, (z.at(-1)[0] - z[0][0]) / 1000))} je Sekunde`); }
 for (const s of b.steine) console.log(`${s.kat ?? 'stein'} ${s.id.slice(0, 6)}: ${s.x} / ${s.y}, ${s.n ?? 1}×`);
 if (b.art === 'schritte') {
