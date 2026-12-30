@@ -8,6 +8,7 @@ import { Warner } from '../js/warner.js';
 import { Erkennung } from '../js/erkennung.js';
 import { blickrichtung, Koppler, Schrittzaehler } from '../js/schritte.js';
 import { baueBericht, Protokoll } from '../js/protokoll.js';
+import { lies, mische, packe } from '../js/austausch.js';
 import { pruefeSicherung } from '../js/db.js';
 import { jahr, licht, sauberesProfil, sonne, vorTagen } from '../js/hof.js';
 
@@ -131,4 +132,37 @@ test('Bericht: Küchentest ohne echten Standort, Fahrt nur mit nahen Steinen', (
   const b = baueBericht(p, [{ id: 's', x: 5003.5, y: -3000, test: true }, { id: 'echt', x: 5000, y: -3000 }]);
   assert.deepEqual(b.steine.map((s) => [s.id, s.x, s.y]), [['s', 3.5, 0]]); assert.equal(b.kanaele.ort, '0,35,0,0,0'); assert.ok(!/5000|5003|3000|71234|61234/.test(JSON.stringify([b.steine, b.kanaele, b.ereignisse])));
   const f = new Protokoll({ art: 'fahrt', minuten: 60 }); f.nimm('ort', f.t0, 0, 0, 0, 0); assert.deepEqual(baueBericht(f, [{ id: 'nah', x: 20, y: 0 }, { id: 'fern', x: 900, y: 0 }, { id: 'test', x: 1, y: 0, test: true }]).steine.map((s) => s.id), ['nah']);
+});
+
+const leer = () => ({ felder: [], steine: [], geraeumt: [] });
+const st = (id, x, t, dazu) => ({ id, x, y: 0, r: 1, n: 1, am: t, zuletzt: t, ...dazu });
+/** Schickt den Bestand von a als Datei an b und gibt den neuen Bestand von b zurück */
+const schicke = (a, b) => {
+  const m = mische(b, lies(packe(a))), setz = (alt, neu) => [...new Map([...alt, ...neu].map((x) => [x.id, x])).values()];
+  return { zahlen: m.zahlen, steine: setz(b.steine, m.steine).filter((s) => !m.entfernt.includes(s.id)), felder: setz(b.felder, m.felder), geraeumt: setz(b.geraeumt, m.geraeumt) };
+};
+const still = (z) => assert.ok(Object.values(z).every((n) => n === 0), JSON.stringify(z));
+test('Austausch: beide Geräte haben danach dasselbe, zweimal einlesen ändert nichts', () => {
+  const f = (id, x, name) => ({ id, name, teile: [quadrat(x, 0, 80)], am: 1 });
+  let a = { ...leer(), felder: [f('fa', 0, 'Hausacker')], steine: [st('a1', 10, 10), st('a2', 11, 11), st('a3', 60, 12), st('t', 5, 5, { test: true })] };
+  let b = { ...leer(), felder: [f('fb', 2, 'Hinterm Haus'), f('fc', 500, 'Weit weg')], steine: [st('b1', 10.8, 20), st('b2', 510, 21)] };
+  b = schicke(a, b);
+  assert.deepEqual([b.steine.length, b.felder.length], [4, 2], 'gleicher Stein und gleiches Feld nur einmal, Teststein bleibt da');
+  assert.equal(b.steine.find((s) => s.id === 'b1').n, 2); assert.equal(b.felder[0].name, 'Hinterm Haus');
+  still(schicke(a, b).zahlen);
+  a = schicke(b, a); assert.deepEqual([a.steine.filter((s) => !s.test).length, a.felder.length, a.felder[0].name], [4, 2, 'Hausacker']);
+  const orte = (d) => d.steine.filter((s) => !s.test).map((s) => s.x.toFixed(1)).sort(); assert.deepEqual(orte(a), orte(b));
+  still(schicke(b, a).zahlen); still(schicke(a, b).zahlen);
+});
+test('Austausch: geräumt gilt auch drüben, ein späterer Treffer zählt wieder, der neuere Stand gewinnt', () => {
+  const b = { ...leer(), steine: [st('x', 0, 10, { auch: ['y'] }), st('z', 50, 30)] }, a = { ...leer(), geraeumt: [{ id: 'y', am: 20 }, { id: 'z', am: 20 }] };
+  const nach = schicke(a, b); assert.deepEqual(nach.steine.map((s) => s.id), ['z']);
+  assert.deepEqual(schicke({ ...leer(), steine: [st('x', 0, 10)] }, { ...leer(), geraeumt: [{ id: 'x', am: 20 }] }).steine, [], 'kommt nicht zurück');
+  assert.equal(schicke({ ...leer(), steine: [st('z', 51, 40, { n: 2 })] }, b).steine.find((s) => s.id === 'z').x, 51);
+  assert.equal(schicke({ ...leer(), steine: [st('z', 51, 5)] }, b).steine.find((s) => s.id === 'z').x, 50);
+});
+test('Austausch: fremde Dateien werden geprüft', () => {
+  for (const t of ['hallo', '{}', '{"app":"ackerlotse","typ":"bericht","format":1}', '{"app":"ackerlotse","format":2}', '{"app":"ackerlotse","format":1,"felder":[],"steine":[{"id":"a","x":"1","y":2}]}', '{"app":"ackerlotse","format":1,"felder":[{"id":"f","teile":[]}],"steine":[]}']) assert.throws(() => lies(t));
+  const d = lies(JSON.stringify({ app: 'ackerlotse', typ: 'austausch', format: 1, felder: [], steine: [{ id: 'a', x: 1, y: 2, am: 9e15, boese: 1 }] }), 100);
+  assert.deepEqual(d.steine, [{ id: 'a', x: 1, y: 2, r: 1, am: 100, n: 1, zuletzt: 100 }]);
 });

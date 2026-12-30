@@ -8,10 +8,10 @@ html,body{height:100%;margin:0;overscroll-behavior:none}
 html{background:var(--grund)}
 @media (display-mode:standalone){html,body{height:100vh}}
 body{color:var(--text);font:500 17px/1.42 "Mona Sans",system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
-h2,h3,p,ol{margin:0;padding:0}
+h2,h3,p,ol,ul{margin:0;padding:0}
 h2{font-size:23px;line-height:1.15;font-weight:750;font-stretch:108%;letter-spacing:-.01em;text-wrap:balance}
 h3{font-size:15px;font-weight:700;color:var(--matt);margin-top:14px}
-ol{padding-left:1.3em;display:grid;gap:6px}
+ol,ul{padding-left:1.3em;display:grid;gap:6px}
 button,input{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid var(--akzent);outline-offset:2px}

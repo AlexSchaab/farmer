@@ -1,5 +1,6 @@
 // „Hat nicht geklappt“: schreibt während einer Fahrt die Messwerte mit und macht daraus einen Bericht zum Teilen.
 // Lesen und nachspielen: node werkstatt/bericht.mjs datei.txt
+import { teileDatei, zeitName } from './datei.js';
 import { neueId } from './db.js';
 import { VERSION } from './version.js';
 
@@ -37,11 +38,5 @@ export function baueBericht(p, steine, jetzt = Date.now()) {
   };
 }
 
-/** Öffnet das Teilen-Menü (Mail, WhatsApp, AirDrop). Als .txt, weil Chrome auf Android .json dort nicht zulässt. */
-export async function teileBericht(b) {
-  const d = new Date(b.am), z = (n) => String(n).padStart(2, '0'), name = `ackerlotse-bericht-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.txt`;
-  const f = new File([JSON.stringify(b)], name, { type: 'text/plain' });
-  try { if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: 'Ackerlotse-Bericht' }); return 'geteilt'; } } catch (e) { if (e.name === 'AbortError') return 'abgebrochen'; }
-  const u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10_000);
-  return 'geladen';
-}
+/** Öffnet das Teilen-Menü (Mail, WhatsApp, AirDrop). */
+export const teileBericht = (b) => teileDatei(JSON.stringify(b), `ackerlotse-bericht-${zeitName(b.am)}.txt`, 'Ackerlotse-Bericht');
