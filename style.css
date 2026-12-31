@@ -240,3 +240,8 @@ geolocation{justify-self:center;height:54px;padding:0 1.2em;border:1px solid var
 /* „Losfahren“ gehört ohne Scrollen ins Bild, deshalb macht das Titelbild Platz. */
 @media (max-width:819px) and (orientation:portrait){.start:has(.startkarte):not(:has(.schritte)) .hof{height:clamp(226px,100dvh - 440px,660px)}.start .hof:has(.schild){min-height:calc(272px + var(--oben))}}
 .frage .artzeichen{color:#fff;font-size:16px}
+
+/* Gemähte Flächen und Liste zum Wenden */
+.gemaeht{display:grid;gap:12px}.hakenname{display:flex;align-items:center;gap:12px;text-align:left}.haken{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;border:2px solid var(--matt);font-style:normal;font-size:17px;font-weight:800}
+[aria-pressed=true] .haken{background:var(--akzent);border-color:var(--akzent);color:var(--aufakzent)}.fragen details>.liste{padding-bottom:14px}.wenden{border:2px solid var(--akzent)}
+.gemaeht .liste button{display:grid;justify-items:start;align-content:center;gap:0}.gemaeht .liste span{padding-left:40px;text-align:left}

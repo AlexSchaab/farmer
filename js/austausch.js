@@ -63,6 +63,7 @@ export function lies(text, jetzt = Date.now()) {
       ...(s.art === 'strecke' ? { art: 'strecke', ...(s.gruppe && { gruppe: id(s.gruppe) }), ...(zahl(s.zuletzt) && { zuletzt: zeit(s.zuletzt) }) } : { n: zahl(s.n) ? Math.max(1, Math.round(s.n)) : 1, zuletzt: zeit(s.zuletzt ?? s.am) }),
       ...(zahl(s.genau) && { genau: s.genau }), ...(s.hand === true && { hand: true }), ...(s.kat != null && { kat: id(s.kat) }),
     })),
+    ...(d.wenden && { wenden: { tag: /^\d{4}-\d\d-\d\d$/.test(d.wenden.tag) && !Number.isNaN(Date.parse(d.wenden.tag)) ? d.wenden.tag : kaputt(), felder: reihe(d.wenden.felder).map((f) => ({ id: id(f?.id), ...(f.teil === true && { teil: true }) })) } }), // Liste zum Wenden, siehe gemaeht.js
     geraeumt: reihe(d.geraeumt ?? []).map((g) => ({ id: id(g?.id), am: zeit(g.am) })),
     kategorien: reihe(d.kategorien ?? []).filter((k) => typeof k?.name === 'string' && k.name.trim() && String(k.id).startsWith('eigen-')).map((k) => ({
       id: id(k.id), name: k.name.trim().slice(0, 24), farbe: Object.hasOwn(FARBEN, k.farbe) ? k.farbe : 'blau', am: zeit(k.am), geaendert: zeit(k.geaendert ?? k.am), ...(k.weg === true && { weg: true }),
