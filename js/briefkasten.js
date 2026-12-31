@@ -2,7 +2,7 @@
 // Die Adresse ist kein Geheimnis, der GitHub-Schlüssel liegt nur im Briefkasten. Leer: Die App nutzt das Teilen-Menü wie vorher.
 import { geraet } from './wuensche.js';
 
-export const BRIEFKASTEN = '';
+export const BRIEFKASTEN = 'https://ackerlotse-briefkasten.ackerlotse.workers.dev/';
 const GROSS = 1_400_000; // Zeichen, etwas unter der Grenze des Briefkastens
 
 /** Gleicher Eintrag mit gleichem Text ergibt denselben Schlüssel, so legt der Briefkasten nichts doppelt an. */
