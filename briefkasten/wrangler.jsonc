@@ -1,0 +1,10 @@
+{
+  "name": "ackerlotse-briefkasten",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // REPO: hier landen die Issues. APP: nur von dieser Adresse darf die App senden.
+  "vars": { "REPO": "AlexSchaab/farmer-feedback", "APP": "https://alexschaab.github.io" },
+  "ratelimits": [{ "name": "TEMPO", "namespace_id": "4711", "simple": { "limit": 20, "period": 60 } }]
+}

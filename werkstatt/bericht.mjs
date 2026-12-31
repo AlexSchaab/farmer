@@ -1,9 +1,10 @@
 // Liest einen Fehlerbericht aus der App und spielt den Küchentest mit dem aktuellen Rechenweg nach.
 // Aufruf: node werkstatt/bericht.mjs datei.txt
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { Koppler, blickrichtung } from '../js/schritte.js';
 
-const b = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const roh = readFileSync(process.argv[2]), b = JSON.parse(String(roh[0] === 0x1f && roh[1] === 0x8b ? gunzipSync(roh) : roh)); // aus dem Briefkasten kommt er gepackt
 if (b.app !== 'ackerlotse' || b.typ !== 'bericht') throw new Error('Das ist kein Ackerlotse-Bericht.');
 const lies = (k) => (b.kanaele[k] || '').split(';').filter(Boolean).map((z) => z.split(',').map(Number)), m = (v) => v.toFixed(1);
 console.log(`Bericht vom ${new Date(b.am).toLocaleString('de-DE')}, Version ${b.version}, ${b.art}, ${Math.round(b.dauer / 1000)} s`);
