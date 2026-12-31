@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import briefkasten, { block, issue, pruefe } from '../briefkasten/src/index.js';
+import { gunzipSync } from 'node:zlib';
+import { berichtSendung, schluessel, sende, wunschSendung } from '../js/briefkasten.js';
 
 const env = { GITHUB_TOKEN: 'geheim', REPO: 'a/b', APP: 'https://app.example' };
 const wunsch = { art: 'wunsch', schluessel: 'abc-12345', text: 'Düngen eintragen', von: 'Karl', geraet: 'Android', version: 22, am: 1798700000000 };
@@ -39,4 +41,10 @@ test('Briefkasten: Fremde Herkunft, Unsinn und zu viel werden abgewiesen, der Sc
 test('Briefkasten: Fremder Text kann aus dem Codeblock nicht heraus', () => {
   assert.equal(block('a ```` @alle'), '`````text\na ```` @alle\n`````');
   const d = pruefe({ ...wunsch, von: '@alle <b>', geraet: '[x](http://y)', text: 'eins\nzwei' }); assert.equal(d.von, 'alle b'); assert.ok(!issue(d, { privat: true }).body.includes('[x]')); assert.equal(issue(d, { privat: true }).title, 'Wunsch: eins');
+});
+test('App an Briefkasten: Sendungen passen zusammen, Messdaten kommen heil an', async () => {
+  const id = 'f2b1c0de-1111-4222-8333-444455556666', w = pruefe(wunschSendung({ id, art: 'lob', text: ' gut ', version: 22, am: 1798700000000 }, 'Karl')); assert.equal(w.text, 'gut'); assert.equal(w.von, 'Karl');
+  assert.notEqual(schluessel(id, 'a'), schluessel(id, 'b'));
+  const b = { id, version: 22, am: 1798700000000, notiz: 'Größe', kanaele: { ort: '1,2;'.repeat(50_000) } }, s = pruefe(await berichtSendung({ ...b, wartet: true })); assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(s.datei, 'base64'))), b);
+  assert.equal(await sende({}, 'http://127.0.0.1:9/'), 'spaeter');
 });

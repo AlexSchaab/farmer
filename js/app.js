@@ -3,6 +3,7 @@ import { ersteSchritte, HILFE } from './anleitung.js';
 import { art, auswahl, baueKategorie, eigene, katVon, zaehle } from './arten.js';
 import { artKacheln, artZeichen, farbWahl } from './artwahl.js';
 import { alsLink, auspacken, beschreibe, kennungen, lies, mische, packe } from './austausch.js';
+import { BRIEFKASTEN, berichtSendung, sende as sendePost, wunschSendung } from './briefkasten.js';
 import { kopiereText, teileDatei, teileText, zeitName } from './datei.js';
 import { behalte, beiFehler, bestand, entferne, ladeAlles, neueId, setze, sicherung, spieleEin, uebernimm } from './db.js';
 import { Fahrt } from './fahrt.js';
@@ -455,7 +456,7 @@ function frage(titel, text, teile) {
 function bilanz(b) {
   haus(); if (b.ort) { karte.mitte = [b.ort.x, b.ort.y]; karte.s = 1.5; karte.neu(); }
   const schon = berichte().find((x) => x.am >= b.protokoll.start); // aus dieser Fahrt schon festgehalten
-  const klage = schon ? ['Bericht teilen', () => berichtBlatt(schon)] : ['Hat nicht geklappt', async () => { await fehlschlag(b.protokoll); berichtBlatt(berichte()[0]); }];
+  const klage = schon ? [BRIEFKASTEN ? 'Bericht senden' : 'Bericht teilen', () => berichtBlatt(schon)] : ['Hat nicht geklappt', async () => { await fehlschlag(b.protokoll); berichtBlatt(berichte()[0]); }];
   const min = Math.max(1, Math.round(b.dauer / 60_000)), wert = (z, t) => el('span', el('b', z), t);
   if (b.test) {
     if (b.steine) speicher.setze('geuebt', true);
@@ -473,17 +474,17 @@ function bilanz(b) {
 async function fehlschlag(protokoll) {
   const b = baueBericht(protokoll, bestand.steine); await setze('berichte', b);
   const alt = [...bestand.berichte].sort((x, y) => y.am - x.am).slice(10); if (alt.length) await entferne('berichte', ...alt.map((x) => x.id));
-  ton.gut(); if (!fahrt || !fahrt.test) { melde('Festgehalten. Nach der Fahrt kannst du den Bericht teilen.', 4500); return; }
-  const box = el('div.frage', { role: 'alertdialog', 'aria-label': 'Fehlerbericht' }, el('div', el('b', 'Festgehalten'), el('span', 'Die Messdaten sind gespeichert. Schick sie jetzt weiter oder später über die Einstellungen.')), el('div.reihe', knopf('Weiter testen', () => box.remove(), 'glas'), knopf('Bericht teilen', () => { box.remove(); fahrt?.ende(); berichtBlatt(b); }, 'haupt')));
+  ton.gut(); if (!fahrt || !fahrt.test) { melde('Festgehalten. Nach der Fahrt kannst du den Bericht senden.', 4500); return; }
+  const box = el('div.frage', { role: 'alertdialog', 'aria-label': 'Fehlerbericht' }, el('div', el('b', 'Festgehalten'), el('span', 'Die Messdaten sind gespeichert. Schick sie jetzt weiter oder später über die Einstellungen.')), el('div.reihe', knopf('Weiter testen', () => box.remove(), 'glas'), knopf(BRIEFKASTEN ? 'Bericht senden' : 'Bericht teilen', () => { box.remove(); fahrt?.ende(); berichtBlatt(b); }, 'haupt')));
   app.querySelector('.frage')?.remove(); app.querySelector('.fahrt')?.append(box);
 }
 function berichtBlatt(b) {
   const text = el('textarea', { rows: '3', maxlength: '600', placeholder: 'Zum Beispiel: Stein war nach fünfmal hin und her weg', 'aria-label': 'Was ist passiert?' }); text.value = b.notiz ?? '';
-  const merke = () => { if (text.value !== b.notiz) { b = { ...b, notiz: text.value }; setze('berichte', b); } };
-  zeige('Was hat nicht geklappt?', [text, el('p.matt', b.art === 'fahrt' ? 'Die Datei enthält deinen gefahrenen Weg, die Steine in der Nähe, GPS-Messwerte und das Handymodell. Schick sie nur Leuten, die das sehen dürfen.' : 'Die Datei enthält Bewegungsdaten, Teststeine und das Handymodell, aber keinen echten Standort.')],
-    [['Bericht teilen', async () => { merke(); const r = await teileBericht(b); if (r === 'geladen') melde('Die Datei liegt jetzt in deinen Downloads.', 4500); }, 'haupt'], ['Löschen', async () => { blatt.zu = null; await entferne('berichte', b.id); schliesse(); melde('Bericht gelöscht'); }, 'rot']], { zu: merke });
+  const merke = () => { if (text.value !== b.notiz) { b = { ...b, notiz: text.value, wartet: false, gesendet: null }; setze('berichte', b); } };
+  zeige('Was hat nicht geklappt?', [text, el('p.matt', BRIEFKASTEN ? b.art === 'fahrt' ? 'Der Bericht geht direkt an den Entwickler. Er enthält deinen Vornamen, deinen gefahrenen Weg, die Steine in der Nähe, GPS-Messwerte und das Handymodell.' : 'Der Bericht geht direkt an den Entwickler. Er enthält deinen Vornamen, Bewegungsdaten, Teststeine und das Handymodell, aber keinen echten Standort.' : b.art === 'fahrt' ? 'Die Datei enthält deinen gefahrenen Weg, die Steine in der Nähe, GPS-Messwerte und das Handymodell. Schick sie nur Leuten, die das sehen dürfen.' : 'Die Datei enthält Bewegungsdaten, Teststeine und das Handymodell, aber keinen echten Standort.')],
+    [BRIEFKASTEN ? [b.gesendet ? 'Nochmal senden' : 'Bericht senden', () => { merke(); schickeDirekt('berichte', [b]); }, 'haupt'] : ['Bericht teilen', async () => { merke(); const r = await teileBericht(b); if (r === 'geladen') melde('Die Datei liegt jetzt in deinen Downloads.', 4500); }, 'haupt'], ['Löschen', async () => { blatt.zu = null; await entferne('berichte', b.id); schliesse(); melde('Bericht gelöscht'); }, 'rot']], { zu: merke });
 }
-const berichtZeile = (b) => knopf([el('b', b.art === 'fahrt' ? 'Fahrt' : 'Küchentest'), el('span', new Date(b.am).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))], () => berichtBlatt(b));
+const berichtZeile = (b) => knopf([el('b', b.art === 'fahrt' ? 'Fahrt' : 'Küchentest'), el('span', new Date(b.am).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + (b.gesendet ? ' · Angekommen' : b.wartet ? ' · Wartet auf Netz' : ''))], () => berichtBlatt(b));
 const berichte = () => [...bestand.berichte].sort((a, b) => b.am - a.am);
 
 // ---- Küchentest ----
@@ -669,31 +670,56 @@ const wuensche = () => [...bestand.wuensche].sort((a, b) => b.am - a.am);
 const wunschKarte = () => {
   const n = nochOffen(bestand.wuensche).length;
   return el('section.wunschteil', knopf([el('b', 'Was wünschst du dir?'), el('span', 'Neue Ideen, Lob oder was dich stört')], () => wunschBlatt(), 'wunschkarte'),
-    bestand.wuensche.length > 0 && knopf([el('b', 'Gespeicherte Rückmeldungen'), el('span', n ? `${n} noch nicht gesendet. Hier ansehen und senden.` : 'Alle gesendet. Hier kannst du sie noch einmal senden.')], wuenscheBlatt, 'wunschkarte'));
+    bestand.wuensche.length > 0 && knopf([el('b', 'Gespeicherte Rückmeldungen'), el('span', n ? `${n} noch nicht gesendet. Hier ansehen und senden.` : BRIEFKASTEN ? 'Alle gesendet' : 'Alle gesendet. Hier kannst du sie noch einmal senden.')], wuenscheBlatt, 'wunschkarte'));
 };
 /** Alles Gespeicherte. Text antippen zum Ändern, jeder Eintrag lässt sich direkt senden, auch noch einmal. */
 function wuenscheBlatt() {
   const alle = wuensche(), offen = nochOffen(alle), fort = alle.filter((w) => w.geteilt); if (!alle.length) return wunschBlatt();
-  const zeile = (w) => el('div.wunsch', knopf([el('b', w.text), el('small', `${wunschArt(w).name}, ${datum(w.am)}`)], () => wunschBlatt(w), '', { 'aria-label': `Ändern: ${w.text.slice(0, 80)}` }), knopf(w.geteilt ? 'Nochmal senden' : 'Senden', () => sendeBlatt([w]), 'tippknopf', { 'aria-label': `${w.geteilt ? 'Nochmal senden' : 'Senden'}: ${w.text.slice(0, 80)}` }));
+  const zeile = (w) => el('div.wunsch', knopf([el('b', w.text), el('small', `${wunschArt(w).name}, ${datum(w.am)}${w.wartet ? '. Geht raus, sobald Netz da ist.' : ''}`)], () => wunschBlatt(w), '', { 'aria-label': `Ändern: ${w.text.slice(0, 80)}` }), w.da ? el('span.angekommen', 'Angekommen') : knopf(w.geteilt ? 'Nochmal senden' : 'Senden', () => senden([w]), 'tippknopf', { 'aria-label': `${w.geteilt ? 'Nochmal senden' : 'Senden'}: ${w.text.slice(0, 80)}` }));
   zeige('Gespeicherte Rückmeldungen', [
     el('p.matt', 'Tippe auf einen Text, um ihn zu lesen oder zu ändern.'),
     offen.length > 0 && [el('h3', 'Noch nicht gesendet'), offen.map(zeile)],
     fort.length > 0 && [el('h3', 'Schon gesendet'), fort.map(zeile)],
-  ], [...(offen.length > 1 ? [[`Alle ${offen.length} zusammen senden`, () => sendeBlatt(offen), 'haupt']] : []), ['Neu schreiben', () => wunschBlatt()]], { zu: wunschZu });
+  ], [...(offen.length > 1 ? [[`Alle ${offen.length} zusammen senden`, () => senden(offen), 'haupt']] : []), ['Neu schreiben', () => wunschBlatt()]], { zu: wunschZu });
 }
 /** Neu schreiben oder ändern. Jeder Buchstabe ist sofort gespeichert, damit beim Wechsel in eine andere App nichts verloren geht. */
 function wunschBlatt(alt = null) {
   let w = alt ?? { id: neueId(), art: 'wunsch', text: '', am: Date.now(), version: VERSION, geteilt: null };
   const text = el('textarea', { rows: '5', maxlength: '2000', 'aria-label': 'Deine Rückmeldung' }), frage = () => { text.placeholder = wunschArt(w).frage; }; text.value = w.text; frage();
-  const merke = (neu) => { w = { ...w, ...neu, geteilt: null }; if (w.text.trim()) setze('wuensche', w); else if (bestand.wuensche.some((x) => x.id === w.id)) entferne('wuensche', w.id); };
+  const merke = (neu) => { w = { ...w, ...neu, geteilt: null, wartet: false, da: false }; if (w.text.trim()) setze('wuensche', w); else if (bestand.wuensche.some((x) => x.id === w.id)) entferne('wuensche', w.id); };
   text.addEventListener('input', () => merke({ text: text.value }));
   const wahlArt = el('div.wahl', { role: 'group', 'aria-label': 'Worum geht es?' }, Object.entries(WUNSCHARTEN).map(([k, a]) => { const b = knopf(a.name, () => { if (w.art === k) return; merke({ art: k }); frage(); for (const x of wahlArt.children) x.setAttribute('aria-pressed', x === b); }, '', { 'aria-pressed': w.art === k }); return b; }));
   const andere = bestand.wuensche.filter((x) => x.id !== w.id).length;
   const voll = (dann) => () => { if (w.text.trim()) dann(); else { melde('Schreib zuerst kurz auf, worum es geht.'); text.focus(); } };
-  zeige(alt ? 'Deine Rückmeldung' : 'Was wünschst du dir?', [wahlArt, text, el('p.matt', 'Du kannst auch über das Mikrofon der Tastatur sprechen. Was du schreibst, bleibt gespeichert, bis du es löschst.'), andere > 0 && knopf(`Gespeicherte ansehen (${andere})`, wuenscheBlatt)],
-    [['Senden', voll(() => sendeBlatt([w])), 'haupt'], ['Für später merken', voll(() => { behalte(); ton.gut(); wuenscheBlatt(); melde('Gespeichert. Hier findest du es wieder.'); })], ...(alt ? [['Löschen', async () => { await entferne('wuensche', w.id); schliesse(); melde('Gelöscht'); }, 'rot']] : [])], { zu: wunschZu });
+  zeige(alt ? 'Deine Rückmeldung' : 'Was wünschst du dir?', [wahlArt, text, el('p.matt', 'Du kannst auch über das Mikrofon der Tastatur sprechen. Was du schreibst, bleibt gespeichert, bis du es löschst.'), BRIEFKASTEN && el('p.matt', '„Senden“ schickt es direkt an den Entwickler, mit deinem Vornamen, der Version und der Art des Geräts.'), andere > 0 && knopf(`Gespeicherte ansehen (${andere})`, wuenscheBlatt)],
+    [['Senden', voll(() => senden([w])), 'haupt'], ['Für später merken', voll(() => { behalte(); ton.gut(); wuenscheBlatt(); melde('Gespeichert. Hier findest du es wieder.'); })], ...(alt ? [['Löschen', async () => { await entferne('wuensche', w.id); schliesse(); melde('Gelöscht'); }, 'rot']] : [])], { zu: wunschZu });
 }
 const wunschZu = () => { if (ort === 'start' && !fahrt) start(); };
+const senden = (liste) => BRIEFKASTEN ? schickeDirekt('wuensche', liste) : sendeBlatt(liste);
+/** Ein Tipp genügt. Ohne Netz bleibt es vorgemerkt und geht später von selbst raus. */
+async function schickeDirekt(lager, liste) {
+  blatt.zu = null; await setze(lager, ...liste.map((x) => ({ ...x, wartet: true, ...(lager === 'berichte' && { gesendet: null }) }))); behalte();
+  schliesse(); wunschZu(); melde('Wird gesendet …', 30_000);
+  const r = await leereAusgang(); if (r === 'nie') melde('Das ließ sich nicht senden. Es bleibt gespeichert.', 6000); else if (r === 'da') { ton.gut(); melde('Angekommen. Danke für deine Rückmeldung!', 4500); } else melde('Gerade klappt die Verbindung nicht. Die App sendet es später von selbst.', 6000);
+}
+let ausgang = null;
+/** Schickt alles Vorgemerkte der Reihe nach. Läuft schon eine Runde, kommt danach noch eine. */
+const leereAusgang = () => ausgang = (ausgang ?? Promise.resolve()).then(ausgangsRunde).catch(() => 'spaeter');
+async function ausgangsRunde() {
+  let ergebnis = 'da';
+  for (const lager of ['wuensche', 'berichte']) for (const { id } of bestand[lager].filter((x) => x.wartet)) {
+    const x = bestand[lager].find((y) => y.id === id); if (!x?.wartet) continue;
+    const r = await sendePost(await (lager === 'berichte' ? berichtSendung : wunschSendung)(x, profil.name)); if (r === 'spaeter') return r;
+    // Inzwischen geändert oder gelöscht? Dann gilt der neue Stand.
+    if (bestand[lager].find((y) => y.id === id) !== x) continue;
+    const jetzt = Date.now(); await setze(lager, { ...x, wartet: false, ...(r === 'da' && (lager === 'berichte' ? { gesendet: jetzt } : { geteilt: jetzt, da: true })) }); if (r === 'nie') ergebnis = r;
+  }
+  if (!blatt.firstChild) wunschZu();
+  return ergebnis;
+}
+const wartetWas = () => BRIEFKASTEN && navigator.onLine && !document.hidden && [...bestand.wuensche, ...bestand.berichte].some((x) => x.wartet);
+const nachsenden = () => { if (wartetWas()) leereAusgang(); };
+addEventListener('online', nachsenden); document.addEventListener('visibilitychange', nachsenden);
 /** Wege zum Verschicken. WhatsApp und Mail gehen auch, wenn das Teilen-Menü auf einem Gerät nichts tut. */
 function sendeBlatt(liste) {
   const text = wunschText(liste, profil.name), wege = sendeWege(text);
@@ -742,7 +768,7 @@ function einstellungen() {
     el('h3', 'Steine teilen'), el('p.matt', 'Bring zwei Handys auf denselben Stand, auch iPhone und Android.'), knopf('Steine und Flächen teilen', austauschBlatt),
     el('h3', 'App teilen'), teilen(),
     el('h3', 'Wünsche und Feedback'), knopf(bestand.wuensche.length ? `Wünsche und Feedback (${bestand.wuensche.length})` : 'Etwas wünschen oder Feedback geben', wuenscheBlatt),
-    el('h3', 'Fehlerberichte'), bestand.berichte.length ? el('div.liste', berichte().map(berichtZeile)) : el('p.matt', 'Noch keine. Tippe beim Fahren oder im Küchentest auf „Hat nicht geklappt“, dann hält die App die Messdaten zum Teilen fest.'),
+    el('h3', 'Fehlerberichte'), bestand.berichte.length ? el('div.liste', berichte().map(berichtZeile)) : el('p.matt', 'Noch keine. Tippe beim Fahren oder im Küchentest auf „Hat nicht geklappt“, dann hält die App die Messdaten fest.'),
     el('h3', 'Daten'), el('div.taten', knopf('Alles sichern', sichere), knopf('Sicherung einlesen', () => datei.click())), datei,
     el('p.matt', 'Flächen, Steine, Landwirte und Fahrten liegen nur auf diesem Gerät. Beim Luftbild sieht der Kartendienst des Landes, welchen Ausschnitt du lädst.'),
     el('h3', 'Quellen'), el('p.matt', 'Karte: © OpenStreetMap-Mitwirkende (ODbL), über Overture Maps. Feldgrenzen: Fields of The World 2025, Taylor Geospatial und Microsoft (CC BY 4.0), bearbeitet. Luftbild: © GeoBasis-DE / LVermGeoRP, dl-de/by-2-0.'),
@@ -825,4 +851,4 @@ if (gesehen && gesehen < VERSION && seit(gesehen).length) neuesBlatt(seit(gesehe
 else if (!gesehen && daten.status === 'fulfilled' && !bestand.felder.length && !bestand.steine.length) willkommen();
 speicher.setze('version', VERSION);
 wacheUpdates({ frei: () => !fahrt && !zeichnung && !modus && !blatt.firstChild, melde, geladen: () => teileMit('Neue Version von Ackerlotse', 'Sie ist geladen und startet beim nächsten Öffnen.', 'version') }).then((u) => { updates = u; }).catch(() => {});
-if (daten.status === 'fulfilled') { holeEingang().catch(() => {}); if (startLink) nimmAn(startLink, true); }
+if (daten.status === 'fulfilled') { nachsenden(); holeEingang().catch(() => {}); if (startLink) nimmAn(startLink, true); }
