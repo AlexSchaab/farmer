@@ -231,12 +231,18 @@ geolocation{justify-self:center;height:54px;padding:0 1.2em;border:1px solid var
 .geraetkachel b{font-size:15px;font-weight:700;line-height:1.15;overflow-wrap:anywhere;hyphens:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.geraetkachel small{font-size:13px;color:var(--matt);line-height:1.25}
 .klein{display:block;height:74px}.klein.skizze{background:none}.klein svg{display:block;width:100%;height:100%}.geraetkachel .hier{color:var(--akzent);font-weight:700}.plus{display:grid;place-items:center;font-size:38px;font-weight:500;color:var(--akzent)}
 .wer .traktorchip{padding:4px 16px}
+.womitkopf{display:flex;justify-content:space-between;align-items:center;gap:10px}.womitkopf .tippknopf{flex:none;min-height:44px;padding:4px 14px;font-size:15px;color:var(--akzent)}
+.geraetkachel.mehrere{flex-basis:168px}
+.anhaengeliste{display:grid;gap:8px}.anhaengen{display:flex;align-items:center;gap:14px;min-height:60px;padding:8px 14px;border-radius:16px;background:var(--glas2);border:2px solid transparent;text-align:left;overflow-wrap:anywhere}.anhaengen b,.anhaengen small{display:block;line-height:1.25}.anhaengen small{font-size:14px;color:var(--matt)}
+.anhaengen i{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:9px;border:2px solid var(--matt);font-style:normal;font-weight:800}.anhaengen[aria-pressed=true]{border-color:var(--akzent)}.anhaengen[aria-pressed=true] i{border-color:var(--akzent)}.anhaengen[aria-pressed=true] i::after{content:"✓";color:var(--akzent)}
+.welches{position:absolute;left:calc(12px + var(--links));right:calc(12px + var(--rechts));bottom:calc(min(44vw,186px) + 92px + var(--unten));z-index:2;display:grid;gap:10px;max-width:520px;margin:auto;padding:12px 14px 14px;border-radius:22px;background:var(--grund);border:1px solid var(--kante);box-shadow:0 -8px 40px rgba(0,0,0,.35);animation:hoch .24s var(--raus)}
+.welches b{display:block;font-size:18px;font-weight:750;line-height:1.25}.welches span{font-size:14.5px;color:var(--matt)}.welches .reihe{display:flex;flex-wrap:wrap;gap:8px}.welches button{flex:1 1 40%;min-height:58px;padding:6px 12px;border-radius:16px;background:var(--glas2);font-weight:700;line-height:1.2;overflow-wrap:anywhere;hyphens:auto}
 .messen{min-height:44px;padding:6px 14px;border-radius:14px;border:1.5px solid var(--mittel);font-size:15px;font-weight:650;line-height:1.25;text-align:left}
 .geraetwahl .gespann{flex-wrap:wrap;margin:0;padding:0}.geraetwahl .geraetkachel{flex:1 1 128px;max-width:200px}
 .pille{display:flex;justify-content:space-between;align-items:center;gap:14px;width:100%;max-width:620px;min-height:54px;margin-top:10px;padding:6px 16px;border-radius:18px;text-align:left;background:var(--glas);border:1px solid var(--kante);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-.pille b,.pille small{display:block;line-height:1.25;overflow-wrap:anywhere}.pille b{font-weight:750}.pille small{font-size:13.5px;color:var(--matt)}
-@media (orientation:landscape) and (max-height:620px){.pille{max-width:min(56vw,560px)}
+.pille>span:first-child{min-width:0}.pille>span:last-child{flex:none}.pille b,.pille small{display:block;line-height:1.25;overflow-wrap:anywhere}.pille b{font-weight:750}.pille small{font-size:13.5px;color:var(--matt)}
+@media (orientation:landscape) and (max-height:620px){.pille{max-width:min(56vw,560px)}.welches{bottom:calc(72px + var(--unten));right:auto;width:56vw}.womitkopf{justify-content:flex-end}
   .startkarte{gap:9px;padding:10px 12px 12px}.modul .womit h2{display:none}.wo{min-height:50px;padding:4px 12px}.klein{height:50px}.geraetkachel{padding:3px 8px 6px}.geraetkachel b{-webkit-line-clamp:1}.startkarte .haupt.gross{min-height:54px}.start:has(.startkarte) .module{padding-top:calc(8px + var(--oben))}}
 /* „Losfahren“ gehört ohne Scrollen ins Bild, deshalb macht das Titelbild Platz. */
-@media (max-width:819px) and (orientation:portrait){.start:has(.startkarte):not(:has(.schritte)) .hof{height:clamp(226px,100dvh - 440px,660px)}.start .hof:has(.schild){min-height:calc(272px + var(--oben))}}
+@media (max-width:819px) and (orientation:portrait){.start:has(.startkarte):not(:has(.schritte)) .hof{height:clamp(226px,100dvh - 462px,660px)}.start .hof:has(.schild){min-height:calc(272px + var(--oben))}}
 .frage .artzeichen{color:#fff;font-size:16px}

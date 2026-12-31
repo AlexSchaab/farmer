@@ -5,15 +5,18 @@ import { bestand, neueId, setze, entferne } from './db.js';
 import { daneben, Erkennung } from './erkennung.js';
 import { besitzer } from './landwirte.js';
 import { drehung, hektar, inFlaeche, weite } from './geo.js';
-import { geraetOrt, getan, meter, Nachlauf, rat, versetzt } from './geraete.js';
+import { geraetOrt, getan, meter, Nachlauf, namen, rat, versetzt } from './geraete.js';
 import { el, knopf, melde, sprich, ton, wachBleiben, werte } from './kern.js';
 import { artKacheln } from './artwahl.js';
 import { teileMit } from './mitteilung.js';
 import { merker, nieKnopf, tipp } from './tipps.js';
 import { Warner } from './warner.js';
 
-const TEST = { versatz: 0, seite: 0, breite: 8, flaeche: 8, abstand: 12, sekunden: 0 };
+const TEST = { werke: [{ versatz: 0, seite: 0, breite: 8, flaeche: 8 }], flaeche: 8, aussen: { seite: 0, breite: 8 }, abstand: 12, sekunden: 0 };
 const REAKTION = 1; // s: So lange braucht man vom Rumms bis zum Tipp
+const GLEICH = 2.5; // m: Näher beieinander gilt als derselbe Stein
+
+const mitte = (orte) => ({ x: orte.reduce((s, o) => s + o.x, 0) / orte.length, y: orte.reduce((s, o) => s + o.y, 0) / orte.length });
 
 /**
  * quelle: Ortung mit lage() und stopp(). test: null, 'schritte' oder 'lenken'.
@@ -21,18 +24,18 @@ const REAKTION = 1; // s: So lange braucht man vom Rumms bis zum Tipp
  * beiVerboten(): auf „Standort erlauben“ getippt
  * landwirt: Landwirt, für den gefahren wird, null für den eigenen Hof. Gewarnt wird immer vor allem, egal wem die Fläche gehört.
  * auto: Niemand hat den Landwirt ausgewählt. Dann folgt er der Fläche, am Ende zählt die mit den meisten gefahrenen Metern.
- * geraet, masse: womit gefahren wird, siehe masse() in geraete.js. Gilt für die ganze Fahrt, setzeGeraet() berichtigt eine falsche Wahl.
+ * geraete, masse: alles, was dran ist, und gespannMasse() dazu, siehe geraete.js. Gilt für die ganze Fahrt, setzeGeraete() berichtigt eine falsche Wahl.
  * beiGeraet(): im Stand auf das Gerät getippt. beiRollt(): Der Schlepper fährt an
  * ziel: vor der Fahrt gewählte Fläche. beiFern({ weg, auf }): Der Standort passt nicht dazu. beiDa(): Er passt.
  * beiFeld(feld): auf eine eingetragene Fläche gefahren. beiVorschlag(v), beiRunde(ring): neue Fläche erkannt. beiEnde(bilanz)
  */
 export class Fahrt {
-  constructor({ karte, quelle, test = null, feld = null, landwirt = null, vorschlag, beiFeld, beiVorschlag, beiRunde, beiEnde, protokoll, beiFehlschlag, beiVerboten, geraet = null, masse = null, ziel = null, beiFern, beiDa, auto = false, beiGeraet, beiRollt }) {
-    Object.assign(this, { karte, quelle, test, feld, landwirt, beiFeld, beiEnde, beiVorschlag, beiRunde, protokoll, beiFehlschlag, beiVerboten, geraet, ziel, beiFern, beiDa, auto, beiGeraet, beiRollt, masse: test ? TEST : masse });
-    this.auf = new Map(); this.nachlauf = new Nachlauf(); this.bahn = []; this.getan = geraet ? getan(geraet) : 'befahren';
-    this.warner = new Warner(); this.weg = []; this.meter = 0; this.gemerkt = 0; this.lupe = 1; this.strecke = null; this.warnung = null; this.letzteSprache = 0;
+  constructor({ karte, quelle, test = null, feld = null, landwirt = null, vorschlag, beiFeld, beiVorschlag, beiRunde, beiEnde, protokoll, beiFehlschlag, beiVerboten, geraete = [], masse = null, ziel = null, beiFern, beiDa, auto = false, beiGeraet, beiRollt }) {
+    Object.assign(this, { karte, quelle, test, feld, landwirt, beiFeld, beiEnde, beiVorschlag, beiRunde, protokoll, beiFehlschlag, beiVerboten, geraete, ziel, beiFern, beiDa, auto, beiGeraet, beiRollt, masse: test ? TEST : masse });
+    this.auf = new Map(); this.getan = geraete.length ? getan(geraete) : 'befahren';
+    this.warner = new Warner(); this.weg = []; this.leereBahnen(); this.meter = 0; this.gemerkt = 0; this.lupe = 1; this.strecke = null; this.warnung = null; this.letzteSprache = 0;
     this.id = neueId(); this.start = Date.now(); this.gesichert = Date.now();
-    this.erkennung = new Erkennung({ felder: () => bestand.felder, vorschlag, breite: this.masse.flaeche });
+    this.erkennung = new Erkennung({ felder: () => bestand.felder, vorschlag, breite: this.masse.aussen.breite });
     this.erkennung.feld = feld;
     this.baue(); wachBleiben(true);
     karte.gesperrt = true; karte.male = null;
@@ -43,6 +46,9 @@ export class Fahrt {
   get werte() { return this.test ? TEST : { ...this.masse, abstand: werte.abstand, sekunden: 6 }; }
   /** Teststeine gibt es nur im Küchentest, echte Steine immer. */
   get steine() { return this.test ? bestand.steine : bestand.steine.filter((s) => !s.test); }
+
+  /** Je Gerät eine Bahn und ein Nachlauf, in der Reihenfolge von masse.werke */
+  leereBahnen() { this.nachlauf = this.masse.werke.map(() => new Nachlauf()); this.bahnen = this.masse.werke.map((w) => ({ weg: [], breite: w.flaeche })); }
 
   baue() {
     this.kopf = el('div.kopfzeile'); this.zahlen = el('div.zahlen');
@@ -64,7 +70,7 @@ export class Fahrt {
     if (this.test) return null;
     this.pille = knopf('', () => this.beiGeraet(), 'pille', { 'aria-haspopup': 'dialog' }); this.pillenText(); return this.pille;
   }
-  pillenText() { this.pille.replaceChildren(el('span', el('b', `${this.geraet.name}, ${meter(this.geraet.breite)}`), el('small', this.geraet.gemessen ? 'Ist das Gerät richtig?' : 'Maße noch nicht nachgemessen')), el('span', 'Ändern')); }
+  pillenText() { this.pille.replaceChildren(el('span', el('b', `${namen(this.geraete)}, ${meter(this.geraete.length > 1 ? this.masse.flaeche : this.geraete[0].breite)}`), el('small', this.geraete.every((g) => g.gemessen) ? this.geraete.length > 1 ? 'Sind die Geräte richtig?' : 'Ist das Gerät richtig?' : 'Maße noch nicht nachgemessen')), el('span', 'Ändern')); }
   zeigePille(l) {
     if (!this.pille) return;
     const jetzt = Date.now(), rollt = !this.ohneOrt && l?.tempo > 1; if (rollt || this.steht == null) this.steht = rollt ? jetzt : 0;
@@ -72,11 +78,11 @@ export class Fahrt {
     this.pille.hidden = rollt || !!this.warnung || jetzt - this.steht < 4000;
   }
   /** Falsches Gerät gewählt: Bahn, Fläche und Warnung gelten rückwirkend für das richtige. Schon gemerkte Steine bleiben, wo sie sind. */
-  setzeGeraet(geraet, masse) {
+  setzeGeraete(geraete, masse) {
     if (this.aus || this.test) return;
-    Object.assign(this, { geraet, masse, getan: getan(geraet), nachlauf: new Nachlauf(), zahlenAlt: null }); this.erkennung.breite = masse.flaeche;
-    this.bahn = this.weg.map((p, i) => { const w = geraetOrt({ x: p.x, y: p.y, kurs: p.kurslos ? null : p.kurs }, masse); return { x: w.x, y: w.y, kurs: w.kurs ?? 0, ...((p.neu || this.weg[i - 1]?.kurslos) && { neu: true }) }; });
-    if (this.protokoll) this.protokoll.masse = { ...masse, art: geraet.typ }; this.protokoll?.sag('geraet', { art: geraet.typ }); this.pillenText();
+    Object.assign(this, { geraete, masse, getan: getan(geraete), zahlenAlt: null }); this.leereBahnen(); this.schliesseWelches(); this.erkennung.breite = masse.aussen.breite;
+    masse.werke.forEach((werk, n) => { this.bahnen[n].weg = this.weg.map((p, i) => { const w = geraetOrt({ x: p.x, y: p.y, kurs: p.kurslos ? null : p.kurs }, werk); return { x: w.x, y: w.y, kurs: w.kurs ?? 0, ...((p.neu || this.weg[i - 1]?.kurslos) && { neu: true }) }; }); });
+    const art = geraete.map((g) => g.typ).join('+'); if (this.protokoll) this.protokoll.masse = { ...masse, art }; this.protokoll?.sag('geraet', { art }); this.pillenText();
     if (bestand.fahrten.some((f) => f.id === this.id)) this.sichere();
   }
   /** Führung: im Küchentest Schritt für Schritt, bei einer echten Fahrt nur im Stand, damit nichts vom Fahren ablenkt. */
@@ -112,12 +118,12 @@ export class Fahrt {
     this.quelle.anker([s[1].x, s[1].y]); this.warner.gesagt.add(s[1].id); this.gesprungen = true; this.protokoll?.sag('abgleich', { daneben: Math.round(s[0] * 10) / 10, stein: s[1].id });
     ton.gut(); melde(`Abgeglichen, die Position lag ${s[0].toFixed(1).replace('.', ',')} m daneben`);
   }
-  /** Ort des Geräts, bei Bedarf so viele Sekunden zurückgerechnet */
-  werkOrt(l, zurueck = 0) { if (l.kurs != null && zurueck) { const p = versetzt(l.x, l.y, l.kurs, -(l.tempo || 0) * zurueck, 0); l = { ...l, x: p[0], y: p[1] }; } const { x, y } = geraetOrt(l, this.masse, this.nachlauf.knick); return { x, y }; }
-  /** Ort des Geräts beim Tipp, etwas zurückgerechnet. null ohne brauchbares GPS */
+  /** Ort jedes Geräts, bei Bedarf so viele Sekunden zurückgerechnet */
+  werkOrte(l, zurueck = 0) { if (l.kurs != null && zurueck) { const p = versetzt(l.x, l.y, l.kurs, -(l.tempo || 0) * zurueck, 0); l = { ...l, x: p[0], y: p[1] }; } return this.masse.werke.map((w, i) => { const { x, y } = geraetOrt(l, w, this.nachlauf[i].knick); return { x, y }; }); }
+  /** Orte der Geräte beim Tipp, etwas zurückgerechnet: { orte, genau }. null ohne brauchbares GPS */
   tippOrt() {
     const l = this.quelle.lage(Date.now()); if (!l || l.alter > 5000) { melde('Noch kein genauer Standort. Es ist nichts gemerkt.'); return null; }
-    return { ...this.werkOrt(l, this.test ? 0 : REAKTION), genau: l.genau };
+    return { orte: this.werkOrte(l, this.test ? 0 : REAKTION), genau: l.genau };
   }
   /** Anderes als ein Stein: Der Ort steht mit dem ersten Tipp fest, ausgesucht wird beim Weiterfahren. */
   waehle() {
@@ -131,20 +137,29 @@ export class Fahrt {
   merke(kat = 'stein', ort = null) {
     const jetzt = Date.now(); if (jetzt - (this.letzterTipp ?? 0) < 350) return; this.letzterTipp = jetzt;
     ort ??= this.tippOrt(); if (!ort) return;
-    const { genau, ...p } = ort, a = art(kat);
+    const { genau, orte } = ort, a = art(kat), m = mitte(orte);
     // Derselbe Stein noch einmal getroffen: Ort mitteln, dann wird er mit jeder Mahd genauer.
-    const alt = this.steine.find((s) => s.art !== 'strecke' && katVon(s) === kat && !!s.test === !!this.test && Math.hypot(s.x - p.x, s.y - p.y) < 2.5);
-    let stein;
+    // Bei mehreren Geräten verrät ein schon gemerkter Stein, welches ihn getroffen hat. Sonst gilt die Mitte, bis der Fahrer antwortet.
+    const [, alt, p] = this.steine.filter((s) => s.art !== 'strecke' && katVon(s) === kat && !!s.test === !!this.test).flatMap((s) => [...orte, m].map((o) => [Math.hypot(s.x - o.x, s.y - o.y), s, o])).filter(([w]) => w < GLEICH).sort((x, y) => x[0] - y[0])[0] ?? [0, null, m];
+    let stein; this.schliesseWelches();
     if (alt) { const n = alt.n ?? 1, k = Math.min(n, 5); stein = { ...alt, x: (alt.x * k + p.x) / (k + 1), y: (alt.y * k + p.y) / (k + 1), n: n + 1, zuletzt: jetzt }; this.rueck = () => setze('steine', alt); }
     else { stein = { id: neueId(), ...p, kat, r: a.r, n: 1, am: jetzt, zuletzt: jetzt, genau: Math.round(genau * 10) / 10, ...(this.test && { test: true }) }; this.rueck = () => { this.gemerkt--; entferne('steine', stein.id); }; this.gemerkt++; }
     if (this.test) this.eigener = stein.id;
     setze('steine', stein); this.warner.gesagt.add(stein.id); this.protokoll?.sag('stein', { id: stein.id, kat, x: p.x, y: p.y, n: stein.n });
-    ton.stein(); melde(alt ? `${a.name} bestätigt, schon ${stein.n}× ${kat === 'stein' ? 'getroffen' : 'gemerkt'}` : `${a.name} gemerkt`); this.zeigRueck();
+    ton.stein(); const fragt = !alt && orte.some((o) => Math.hypot(o.x - orte[0].x, o.y - orte[0].y) >= GLEICH); if (fragt) this.frageWelches(stein.id, orte, a); else melde(alt ? `${a.name} bestätigt, schon ${stein.n}× ${kat === 'stein' ? 'getroffen' : 'gemerkt'}` : `${a.name} gemerkt`); this.zeigRueck();
     if (kat !== 'stein') return;
     this.steinKnopf.classList.remove('treffer'); void this.steinKnopf.offsetWidth; this.steinKnopf.classList.add('treffer');
   }
+  /** Mehrere Geräte liegen Meter auseinander: Welches hat getroffen? Der Stein ist schon gemerkt, die Antwort rückt ihn nur an die richtige Stelle. So lange warnt er nicht, sonst käme gleich nach dem Tipp ein falscher Alarm. */
+  frageWelches(id, orte, a) {
+    this.unklar = id;
+    const nimm = (i) => { this.schliesseWelches(); const s = bestand.steine.find((x) => x.id === id); if (!s) return; setze('steine', { ...s, ...orte[i] }); this.protokoll?.sag('welches', { id, art: this.geraete[i].typ }); ton.tipp(); melde(`Stelle beim ${this.geraete[i].name} gemerkt`); };
+    this.welches = el('div.welches', { role: 'group', 'aria-label': 'Welches Gerät war es?' }, el('div', el('b', `${a.name} gemerkt. Welches Gerät war es?`), el('span', 'Ohne Antwort merkt sich die App die Mitte dazwischen.')), el('div.reihe', this.geraete.map((g, i) => knopf(g.name, () => nimm(i), 'glas'))));
+    this.sicht.append(this.welches); this.welchesUhr = setTimeout(() => this.schliesseWelches(), 10_000);
+  }
+  schliesseWelches() { clearTimeout(this.welchesUhr); this.welches?.remove(); this.welches = this.unklar = null; }
   zeigRueck() { this.zurueck.hidden = false; clearTimeout(this.rueckUhr); this.rueckUhr = setTimeout(() => { this.zurueck.hidden = true; }, 7000); }
-  nimmZurueck() { this.rueck?.(); this.rueck = null; this.protokoll?.sag('zurück'); this.zurueck.hidden = true; melde('Zurückgenommen'); }
+  nimmZurueck() { this.schliesseWelches(); this.rueck?.(); this.rueck = null; this.protokoll?.sag('zurück'); this.zurueck.hidden = true; melde('Zurückgenommen'); }
   streckenText() { this.streckenKnopf.replaceChildren(...(this.strecke ? ['Strecke', el('br'), 'stoppen'] : ['Viele', el('br'), 'Steine'])); this.streckenKnopf.classList.toggle('an', !!this.strecke); this.streckenKnopf.setAttribute('aria-pressed', !!this.strecke); }
   schalteStrecke() {
     if (this.strecke) { const { ids } = this.strecke; this.strecke = null; if (ids.length) { this.rueck = () => entferne('steine', ...ids); this.zeigRueck(); } melde(ids.length ? 'Steinige Strecke gemerkt' : 'Strecke beendet'); }
@@ -152,8 +167,8 @@ export class Fahrt {
     this.streckenText();
   }
   streckenPunkt(l) {
-    const p = this.werkOrt(l), z = this.strecke; if (z.letzter && Math.hypot(p.x - z.letzter.x, p.y - z.letzter.y) < 3) return;
-    z.letzter = p; const s = { id: neueId(), ...p, r: Math.max(1.5, Math.min(10, this.masse.breite / 2)), art: 'strecke', kat: 'stein', gruppe: z.gruppe, am: Date.now(), ...(this.test && { test: true }) };
+    const p = mitte(this.werkOrte(l)), z = this.strecke; if (z.letzter && Math.hypot(p.x - z.letzter.x, p.y - z.letzter.y) < 3) return;
+    z.letzter = p; const s = { id: neueId(), ...p, r: Math.max(1.5, Math.min(10, Math.max(...this.masse.werke.map((w) => w.breite)) / 2)), art: 'strecke', kat: 'stein', gruppe: z.gruppe, am: Date.now(), ...(this.test && { test: true }) };
     z.ids.push(s.id); this.warner.gesagt.add(s.id); setze('steine', s);
   }
 
@@ -166,8 +181,8 @@ export class Fahrt {
     if (this.protokoll && jetzt - (this.notiert ?? 0) > (this.test ? 390 : 990)) { this.notiert = jetzt; this.protokoll.nimm('ort', performance.now(), l.x * 10, l.y * 10, (l.kurs ?? 0) * 100, l.tempo * 100); }
     if (this.test === 'schritte') this.pruefeAbgleich();
     this.pruefeZiel(l);
-    this.nachlauf.folge(l, this.masse);
-    const w = this.warner.pruefe(l, this.steine.filter((s) => !this.strecke || s.gruppe !== this.strecke.gruppe), this.werte); this.w = w;
+    this.masse.werke.forEach((w, i) => this.nachlauf[i].folge(l, w));
+    const w = this.warner.pruefe(l, this.steine.filter((s) => s.id !== this.unklar && (!this.strecke || s.gruppe !== this.strecke.gruppe)), this.werte); this.w = w;
     this.zeigeWarnung(w); this.zeigePille(l); this.fuehre(l, w);
     if (!this.test && !this.geschaut && l.genau <= 15) { this.geschaut = true; const f = !this.feld && bestand.felder.find((x) => inFlaeche(x, [l.x, l.y])); if (f) this.betritt(f); } // im Stand sofort, nicht erst nach ein paar Metern
     if (this.strecke && l.tempo > 0) this.streckenPunkt(l);
@@ -175,9 +190,9 @@ export class Fahrt {
     if (!letzter || (m > 1.5 && l.tempo > .3)) {
       const sprung = m > 40 || this.gesprungen; this.gesprungen = false; if (letzter && !sprung) { this.meter += m; if (this.feld) this.auf.set(this.feld.id, (this.auf.get(this.feld.id) ?? 0) + m); }
       this.weg.push({ x: l.x, y: l.y, kurs: l.kurs ?? 0, ...((!letzter || sprung) && { neu: true }) });
-      const w = geraetOrt(l, this.masse, this.nachlauf.knick); this.bahn.push({ x: w.x, y: w.y, kurs: w.kurs ?? 0, ...((!letzter || sprung || letzter.kurslos) && { neu: true }) }); if (l.kurs == null) this.weg.at(-1).kurslos = true;
-      // Für die Fläche zählt die Spur des Geräts, aber nur seitlich: In Kurven schwenkt es sonst über den Rand.
-      if (!this.test) this.erkenne(l.kurs == null ? [l.x, l.y] : versetzt(l.x, l.y, l.kurs, 0, this.masse.seite), l.genau);
+      this.masse.werke.forEach((werk, i) => { const w = geraetOrt(l, werk, this.nachlauf[i].knick); this.bahnen[i].weg.push({ x: w.x, y: w.y, kurs: w.kurs ?? 0, ...((!letzter || sprung || letzter.kurslos) && { neu: true }) }); }); if (l.kurs == null) this.weg.at(-1).kurslos = true;
+      // Für die Fläche zählt die Spur der Geräte, aber nur seitlich: In Kurven schwenkt es sonst über den Rand.
+      if (!this.test) this.erkenne(l.kurs == null ? [l.x, l.y] : versetzt(l.x, l.y, l.kurs, 0, this.masse.aussen.seite), l.genau);
       if (!this.test && jetzt - this.gesichert > 20_000) this.sichere();
     }
     this.zeigeLage(l);
@@ -208,7 +223,7 @@ export class Fahrt {
   fuerWen() { const f = this.auto && this.hauptfeld(); return f ? besitzer(f) : this.landwirt; }
   setzeLandwirt(l) { this.auto = false; this.landwirt = l; if (bestand.fahrten.some((f) => f.id === this.id)) this.sichere(); }
   setzeFeld(f) { this.feld = this.erkennung.feld = f; if (this.auto) this.landwirt = besitzer(f); this.erkennung.leer(); }
-  sichere() { this.gesichert = Date.now(); if (this.meter < 30) return; setze('fahrten', { id: this.id, start: this.start, ende: Date.now(), feld: this.hauptfeld()?.id ?? null, landwirt: this.fuerWen()?.id ?? null, meter: Math.round(this.meter), breite: this.masse.flaeche, geraet: this.geraet?.name, geraetId: this.geraet?.id, weg: this.weg.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]) }); }
+  sichere() { this.gesichert = Date.now(); if (this.meter < 30) return; setze('fahrten', { id: this.id, start: this.start, ende: Date.now(), feld: this.hauptfeld()?.id ?? null, landwirt: this.fuerWen()?.id ?? null, meter: Math.round(this.meter), breite: this.masse.flaeche, geraet: namen(this.geraete), geraetId: this.geraete[0]?.id, ...(this.geraete.length > 1 && { geraetIds: this.geraete.map((g) => g.id) }), weg: this.weg.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]) }); }
 
   zeigeWarnung(w) {
     const n = w?.naechster;
@@ -217,7 +232,8 @@ export class Fahrt {
     const m = Math.max(0, Math.round(n.weg)), viele = w.anzahl > 1 || n.stein.art === 'strecke', kat = katVon(n.stein), name = warnName(kat, w.kats, viele);
     if (!this.alarmTeile) { this.alarmTeile = { m: el('b'), t: el('strong'), s: el('span'), i: el('i') }; const t = this.alarmTeile; this.alarm.replaceChildren(t.m, el('div', t.t, t.s), el('div.balken', t.i)); }
     const t = this.alarmTeile; t.m.textContent = m ? `${m} m` : 'JETZT'; t.t.textContent = `Achtung, ${name}`;
-    t.s.textContent = { links: '← eher links', rechts: 'eher rechts →', mitte: 'genau voraus' }[n.seite]; t.i.style.transform = `scaleX(${1 - Math.min(1, n.weg / w.vorlauf)})`;
+    const trifft = n.werke.map((i) => this.geraete[i]).filter(Boolean), wen = this.geraete.length > trifft.length && this.geraete.length > 1 ? ` · ${trifft.length ? namen(trifft) : 'Traktor'}` : ''; // bei mehreren Geräten: welches noch dran ist
+    t.s.textContent = { links: '← eher links', rechts: 'eher rechts →', mitte: 'genau voraus' }[n.seite] + wen; t.i.style.transform = `scaleX(${1 - Math.min(1, n.weg / w.vorlauf)})`;
     const jetzt = Date.now();
     if (w.neu) {
       this.protokoll?.sag('warnung', { stein: n.stein.id, weg: Math.round(n.weg * 10) / 10, seite: n.seite });
@@ -225,7 +241,7 @@ export class Fahrt {
       if (jetzt - this.letzteSprache > 5000) {
         this.letzteSprache = jetzt; ton.warnung(); const seite = n.seite === 'mitte' ? '' : `, ${n.seite}`;
         setTimeout(() => { if (!this.aus) sprich(`Achtung, ${name}! ${m > 4 ? `In ${m < 10 ? m : Math.round(m / 5) * 5} Metern` : 'Jetzt'}${seite}.`); }, 550);
-        teileMit(`Achtung, ${name}!`, `Noch ${m} Meter${seite}. ${art(kat).rat ?? (this.geraet ? rat(this.geraet) : 'Gerät anheben.')}`, 'stein');
+        teileMit(`Achtung, ${name}!`, `Noch ${m} Meter${seite}. ${art(kat).rat ?? (this.geraete.length ? rat(trifft.length ? trifft : this.geraete) : 'Gerät anheben.')}`, 'stein');
       }
     } else if (this.piep && jetzt > this.piep && this.lage.tempo > 0) { ton.nah(); this.piep = jetzt + Math.max(220, Math.min(1500, n.weg * 70)); }
   }
@@ -249,10 +265,9 @@ export class Fahrt {
     }
     const quer = k.b > k.h; k.kipp = !k.luftbild; k.anker = [quer ? .36 : .5, quer ? .74 : .64];
     k.s = Math.min(15, k.h * .5 / this.werte.abstand) * this.lupe;
-    k.grund(); k.bahn(this.bahn, this.masse.flaeche); k.meine(bestand.felder, this.feld);
+    k.grund(); k.bahnen(this.bahnen); k.meine(bestand.felder, this.feld);
     if (l) {
-      const { x, y } = geraetOrt({ ...this.blick, kurs: l.kurs == null ? null : this.blick.kurs }, this.masse), werk = [x, y]; // gerade gerechnet, wie die Warnung
-      if (l.kurs != null) k.korridor(werk, this.blick.kurs, this.werte.breite, this.w?.vorlauf ?? this.werte.abstand, !!this.warnung);
+      if (l.kurs != null) this.masse.werke.forEach((w, i) => { const { x, y } = geraetOrt(this.blick, w); k.korridor([x, y], this.blick.kurs, w.breite, this.w?.vorlauf ?? this.werte.abstand, !!this.warnung?.werke.includes(i)); }); // gerade gerechnet, wie die Warnung
       k.steine(this.steine, this.warnung?.stein.id, zeit); k.ich([this.blick.x, this.blick.y], l.kurs == null ? null : this.blick.kurs, l.genau);
     }
     k.dunst();
@@ -268,6 +283,6 @@ export class Fahrt {
   ende() {
     if (!this.halt()) return;
     if (!this.test) { this.sichere(); const haupt = this.hauptfeld(), da = bestand.felder.filter((f) => f === haupt || this.auf.get(f.id) >= 100); if (da.length) setze('felder', ...da.map((f) => ({ ...f, zuletzt: Date.now() }))); }
-    this.beiEnde({ id: this.id, landwirt: this.fuerWen(), meter: this.meter, qm: this.meter * this.masse.flaeche, getan: this.getan, geraet: this.geraet, dauer: Date.now() - this.start, steine: this.gemerkt, test: this.test, feld: this.test ? this.feld : this.hauptfeld() ?? this.feld, ort: this.blick, protokoll: this.protokoll });
+    this.beiEnde({ id: this.id, landwirt: this.fuerWen(), meter: this.meter, qm: this.meter * this.masse.flaeche, getan: this.getan, geraete: this.geraete, dauer: Date.now() - this.start, steine: this.gemerkt, test: this.test, feld: this.test ? this.feld : this.hauptfeld() ?? this.feld, ort: this.blick, protokoll: this.protokoll });
   }
 }
