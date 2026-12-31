@@ -13,6 +13,7 @@ import { baueBericht, Protokoll } from '../js/protokoll.js';
 import { art, auswahl, baueKategorie, warnName, zaehle } from '../js/arten.js';
 import { bestand } from '../js/db.js';
 import { alsLink, auspacken, lies, mische, packe } from '../js/austausch.js';
+import { GANZ, gemaehtAm, hake, letzteTage, neuerAuftrag, packeGemaeht, tagVon, wasGetan, wendeStand, wendeText } from '../js/gemaeht.js';
 import { pruefeSicherung } from '../js/db.js';
 import { jahr, licht, sauberesProfil, sonne, vorTagen } from '../js/hof.js';
 
@@ -341,6 +342,24 @@ test('Rechte: Gerät richtig erkannt, jede Anleitung vollständig', () => {
   assert.deepEqual(umgebung(ios, 5, true), { system: 'iphone', app: true, browser: 'safari' }); assert.deepEqual(umgebung(droid, 5, false), { system: 'android', app: false, browser: 'chrome' });
   assert.equal(umgebung('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', 5, true).system, 'iphone', 'iPad'); assert.equal(umgebung(droid.replace('Chrome/', 'SamsungBrowser/28.0 Chrome/'), 5, true).browser, 'anderer');
   for (const r of ['standort', 'mitteilungen', 'bewegung']) for (const system of ['iphone', 'android', 'rechner']) for (const browser of ['safari', 'chrome', 'anderer']) for (const app of [true, false]) { const a = anleitung(r, { system, browser, app }, 'hof.example'); assert.ok(a.schritte.length >= 3 && !/undefined/.test(a.schritte.join()), `${r} ${system}`); }
+});
+test('Gemähte Flächen: jede Fläche einer Fahrt zählt, Überfahren und andere Geräte nicht, Haken von Hand gelten', () => {
+  const am = new Date(2026, 5, 10, 14).getTime(), felder = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, name: id, am: 1, teile: [quadrat(i * 120, 0, 100)] }));
+  const bahnen = (x, n) => Array.from({ length: n * 11 }, (_, i) => { const r = Math.floor(i / 11), k = i % 11; return [x + 5 + r * 10, (r % 2 ? 10 - k : k) * 9.9 + .5]; }), quer = Array.from({ length: 48 }, (_, i) => [i * 10 + 1, 50]);
+  const f = (id, weg, mehr = {}) => ({ id, start: am, ende: am + 1000, breite: 10, weg, getan: 'gemäht', ...mehr }), fahrten = [f('1', [...bahnen(0, 10), ...bahnen(120, 4)]), f('2', quer), f('3', bahnen(360, 10), { getan: undefined, geraet: 'Mulchgerät' })], tag = tagVon(am);
+  const l = gemaehtAm(tag, { fahrten, felder }); assert.deepEqual(l.map((e) => e.feld.id).sort(), ['a', 'b']); assert.ok(l.find((e) => e.feld.id === 'a').anteil > .9); assert.ok(l.find((e) => e.feld.id === 'b').anteil < GANZ);
+  assert.equal(gemaehtAm(tagVon(am, 1), { fahrten, felder }).length, 0);
+  let hand = hake({}, 'a', false, true); hand = hake(hand, 'c', true, false); assert.deepEqual(gemaehtAm(tag, { fahrten, felder, hand }).filter((e) => e.an).map((e) => e.feld.id), ['b', 'c']); assert.deepEqual(hake(hake(hand, 'a', true, true), 'c', false, false), { dazu: [], weg: [] });
+  assert.deepEqual([wasGetan({ geraetId: 'g' }, [{ id: 'g', typ: 'schmetterling' }]), wasGetan({ geraet: 'Heuwender' }), wasGetan({ geraet: 'weg' })], ['gemäht', 'gewendet', null]);
+  assert.deepEqual(Object.keys(letzteTage({ '2026-06-01': 1, '2026-06-09': 2 }, am)), ['2026-06-09']);
+});
+test('Liste zum Wenden: nur die gemähten Flächen gehen mit, beim Empfänger hakt Fahren oder Antippen ab', async () => {
+  const felder = [{ id: 'a', name: 'Hinterm Hof', am: 1, landwirt: 'hof-karl', teile: [quadrat(0, 0, 100)] }, { id: 'b', name: 'Geheim', am: 1, teile: [quadrat(300, 0, 100)] }], b = { ...leer(), felder, steine: [st('drauf', 50, 10), st('woanders', 350, 10)].map((s) => ({ ...s, y: 50 })), landwirte: [{ id: 'hof-karl', name: 'Karl', farbe: 'blau', notiz: 'geheim', am: 1 }, { id: 'hof-x', name: 'Xaver', farbe: 'rot', am: 1 }] }, liste = [{ feld: felder[0], anteil: .4 }];
+  const roh = packeGemaeht(liste, '2026-06-10', b, 'Alex'), text = wendeText(liste, '2026-06-10', { von: 'Alex', link: await alsLink(roh, 'https://hof.example/'), wem: () => 'Karl' });
+  assert.ok(!/Geheim|geheim|Xaver|woanders/.test(roh)); assert.match(text, /10\. Juni von Alex/); assert.match(text, /1\. Hinterm Hof, 1,00 ha, Karl \(erst zum Teil gemäht\)\nhttps:\/\/www\.google\.com\/maps\/search\/\?api=1&query=50\.565\d*,7\.800\d*/);
+  const paket = lies(await auspacken(text)); assert.deepEqual(paket.wenden, { tag: '2026-06-10', felder: [{ id: 'a', teil: true }] }); assert.deepEqual([paket.felder.length, paket.steine.length], [1, 1]); assert.throws(() => lies(JSON.stringify({ ...JSON.parse(roh), wenden: { tag: 'x', felder: [] } })), /beschädigt/);
+  const auftrag = neuerAuftrag(paket, ['hier'], 1000), hier = [{ ...felder[0], id: 'hier' }], weg = Array.from({ length: 110 }, (_, i) => [5 + Math.floor(i / 11) * 10, (i % 11) * 9.9 + .5]), stand = (x, getan = 'gewendet', ende = 2000) => wendeStand(x, { felder: hier, fahrten: [{ id: `w${getan}${ende}`, start: 0, ende, breite: 10, weg, getan }] })[0].fertig;
+  assert.deepEqual([stand(auftrag), stand(auftrag, 'gemäht'), stand(auftrag, 'gewendet', 500), stand({ ...auftrag, hand: { hier: false } }), stand({ ...auftrag, hand: { hier: true } }, 'gemäht')], [true, false, false, false, true]);
 });
 test('Austausch als Link: kommt aus der ganzen Nachricht heil an, zu groß wird Datei, Abgeschnittenes fällt auf', async () => {
   const t = packe({ ...leer(), felder: [{ id: 'f', name: 'Größe & Söhne', teile: [quadrat(0, 0, 80)], am: 1 }], steine: [st('a', 1.25, 10)] }, 'Jörg'), link = await alsLink(t, 'https://hof.example/');

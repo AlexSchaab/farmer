@@ -6,6 +6,7 @@ import { alsLink, auspacken, beschreibe, kennungen, lies, mische, packe } from '
 import { kopiereText, teileDatei, teileText, zeitName } from './datei.js';
 import { behalte, beiFehler, bestand, entferne, ladeAlles, neueId, setze, sicherung, spieleEin, uebernimm } from './db.js';
 import { Fahrt } from './fahrt.js';
+import { GANZ, gemaehtAm, hake, letzteTage, neuerAuftrag, packeGemaeht, qmVon, tagText, tagVon, wendeStand, wendeText } from './gemaeht.js';
 import { flaeche, hektar, inFlaeche, innenpunkt, kasten, vereinfacheRing, weite, zurStrecke } from './geo.js';
 import { Gebiet, Karte } from './karte.js';
 import { aktiveMasse, anhaengeBlatt, dran, geprueft, geraeteBlatt, geraetKacheln, geraetWahl, gespannText, maschinen, merkeGespann, richteEin, traktorWahl, uebernimmMaschinen } from './geraetblatt.js';
@@ -43,7 +44,6 @@ const bild = (n) => el('span.zeichen', { html: `<svg viewBox="0 0 24 24" fill="n
 const randKnopf = (zeichen, wort, tippe, klasse = '', attrs = {}) => knopf([bild(zeichen), el('small', wort)], tippe, `rund wort${klasse}`, attrs);
 let karte, gebiet, fahrt = null, hausGps = null, folge = false, wahl = null, zeichnung = null, modus = null, updates = null, installieren = null, ort = 'start', fuer = null; // fuer: Landwirt, für den gerade Flächen eingetragen werden
 const steineIn = (f) => bestand.steine.filter((s) => !s.test && inFlaeche(f, [s.x, s.y]));
-const qmVon = (f) => f.teile.reduce((s, t) => s + flaeche(t), 0);
 const grenzen = (teile) => kasten(teile.flat());
 const anzahl = (n) => n === 1 ? '1 Hindernis' : `${n} Hindernisse`;
 const datum = (t) => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -129,7 +129,7 @@ function willkommen() {
 const hilfeKarte = () => knopf([el('b', 'Wie geht das?'), el('span', 'Kurze Anleitungen zu allem, was die App kann')], hilfeBlatt, 'wunschkarte');
 /** auf: Kennung der Frage, die gleich aufgeklappt ist */
 function hilfeBlatt(auf) {
-  const ziele = { karte: () => { schliesse(); if (ort !== 'karte') oeffneKarte(); }, fahren: () => { schliesse(); losfahren(); }, geraete: geraeteBlatt, landwirte: landwirteBlatt, teilen: austauschBlatt, einstellungen };
+  const ziele = { karte: () => { schliesse(); if (ort !== 'karte') oeffneKarte(); }, fahren: () => { schliesse(); losfahren(); }, geraete: geraeteBlatt, landwirte: landwirteBlatt, teilen: austauschBlatt, gemaeht: () => gemaehtBlatt(), einstellungen };
   zeige('Wie geht das?', el('div.fragen', HILFE.map((h) => el('details', { name: 'hilfe', open: h.id && h.id === auf }, el('summary', h.frage), el('ol', h.schritte.map((s) => el('li', s))), h.ziel && knopf(h.knopf, ziele[h.ziel], 'tippknopf')))), [['Fertig', schliesse, 'haupt'], ['Frage stellen', () => wunschBlatt()]]);
 }
 
@@ -139,13 +139,13 @@ let profil = sauberesProfil(speicher.lies('profil', {}));
 const hofKopf = () => kopf(profil, { beiProfil: profilBlatt, beiEinstellungen: einstellungen, zeichen: bild('mehr') });
 /** Erstes Modul der Startseite. Weitere Module kommen als gleiche Beschreibung in die Liste in start(). */
 function ackerlotse() {
-  const felder = [...bestand.felder].sort((a, b) => (b.zuletzt ?? b.am) - (a.zuletzt ?? a.am)), steine = echteSteine(), j = new Date().getFullYear();
+  const felder = [...bestand.felder].sort((a, b) => (b.zuletzt ?? b.am) - (a.zuletzt ?? a.am)), steine = echteSteine(), j = new Date().getFullYear(), oben = [...wendeKarten(), schritteKarte()].filter(Boolean);
   return {
-    name: 'Ackerlotse', satz: felder.length ? 'Deine Steinkarte' : 'Tippe auf der Karte auf dein erstes Feld', quelle: '© OpenStreetMap-Mitwirkende', vorab: schritteKarte(),
+    name: 'Ackerlotse', satz: felder.length ? 'Deine Steinkarte' : 'Tippe auf der Karte auf dein erstes Feld', quelle: '© OpenStreetMap-Mitwirkende', vorab: oben.length ? oben : null,
     vorschau: (c) => karte.vorschau(c, felder.length ? alles() : [1000, -1600, 4000, 1400], felder, steine, felder.length ? 1.2 : 6),
     zahlen: felder.length ? [[String(felder.length), felder.length === 1 ? 'Fläche' : 'Flächen'], [hektar(felder.reduce((s, f) => s + qmVon(f), 0)), 'zusammen'], [String(steine.length), steine.length === 1 ? 'Hindernis' : 'Hindernisse']] : [],
-    oeffne: () => oeffneKarte(), start: felder.length || bestand.fahrten.length ? startKarte() : null, haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', () => oeffneKarte()], ['Küchentest', kuechenWahl], ['Steine teilen', austauschBlatt], ...(iphoneApp() ? [['Steine einfügen', fuegeEin]] : []), ['Traktor und Geräte', geraeteBlatt]],
-    mehr: [hilfeKarte(), landTeil(), felder.length > 0 && el('section', el('h2', landwirte().length ? 'Alle Flächen' : 'Deine Flächen'), el('div.flaechen', felder.map((f) => flaechenKarte(f, steine, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); }, wem(f, karte.dunkel))))), jahresBand(jahr(bestand.fahrten, j), j)],
+    oeffne: () => oeffneKarte(), start: felder.length || bestand.fahrten.length ? startKarte() : null, haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', () => oeffneKarte()], ['Küchentest', kuechenWahl], ...(felder.length ? [['Gemähte Flächen', () => gemaehtBlatt()]] : []), ['Steine teilen', austauschBlatt], ...(iphoneApp() ? [['Steine einfügen', fuegeEin]] : []), ['Traktor und Geräte', geraeteBlatt]],
+    mehr: [gemaehtKarte(), hilfeKarte(), landTeil(), felder.length > 0 && el('section', el('h2', landwirte().length ? 'Alle Flächen' : 'Deine Flächen'), el('div.flaechen', felder.map((f) => flaechenKarte(f, steine, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); }, wem(f, karte.dunkel))))), jahresBand(jahr(bestand.fahrten, j), j)],
   };
 }
 function start() {
@@ -465,7 +465,7 @@ function bilanz(b) {
   }
   const f = b.feld && bestand.felder.find((x) => x.id === b.feld.id), gemerkt = bestand.fahrten.find((x) => x.id === b.id);
   const anders = () => landWahl('Für wen war die Fahrt?', async (l) => { await setze('fahrten', { ...gemerkt, landwirt: l?.id ?? null }); schliesse(); bilanz({ ...b, landwirt: l }); }, b.landwirt?.id ?? null);
-  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), `${b.getan}, grob`), wert(String(b.steine), 'neu gemerkt'), wert(`${min} min`, 'Dauer')), gemerkt && landwirte().length > 0 && el('div.zeile', `Gefahren für ${hofName(b.landwirt)}`, el('div.taten', knopf('Ändern', anders))), b.steine > 0 && tippKasten('bilanz'), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), klage]);
+  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), `${b.getan}, grob`), wert(String(b.steine), 'neu gemerkt'), wert(`${min} min`, 'Dauer')), gemerkt && landwirte().length > 0 && el('div.zeile', `Gefahren für ${hofName(b.landwirt)}`, el('div.taten', knopf('Ändern', anders))), b.steine > 0 && tippKasten('bilanz'), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), ...(f && gemerkt?.getan === 'gemäht' ? [['Heute gemähte Flächen', () => gemaehtBlatt()]] : []), klage]);
 }
 
 // ---- „Hat nicht geklappt“ ----
@@ -554,6 +554,7 @@ async function nimmAn(roh, ausLink = false) {
   } catch (e) { melde(e.message, 6000); }
 }
 setInterval(() => { if (wartet && !beschaeftigt() && !blatt.firstChild) { const w = wartet; wartet = null; nimmAn(...w); } }, 1000);
+const paketTitel = (p) => `${p.wenden ? 'Flächen zum Wenden' : 'Steine'}${p.von ? ` von ${p.von}` : p.wenden ? '' : ' empfangen'}`;
 /** iPhone: Ein Link öffnet immer den Browser, und der hat andere Daten als die App auf dem Home-Bildschirm. Also über die Zwischenablage. */
 function umweg(roh, text) {
   let paket; try { paket = lies(text); } catch (e) { melde(e.message, 6000); return; }
@@ -561,16 +562,17 @@ function umweg(roh, text) {
     try { await navigator.clipboard.writeText(roh); } catch { melde('Kopieren ging nicht. Halte die Nachricht in WhatsApp gedrückt und kopiere sie dort.', 7000); return; }
     ton.gut(); zeige('Kopiert', [el('p', 'Öffne jetzt Ackerlotse auf deinem Home-Bildschirm und tippe dort auf „Steine einfügen“.')], [['Fertig', schliesse, 'haupt']]);
   };
-  zeige(paket.von ? `Steine von ${paket.von}` : 'Steine empfangen', [
-    el('p', `Drin sind ${anzahl(paket.steine.length)} und ${paket.felder.length} ${paket.felder.length === 1 ? 'Fläche' : 'Flächen'}.`),
-    el('p', 'Das iPhone öffnet Links im Browser statt in der App. Mit „Kopieren“ nimmst du die Steine mit hinüber.'),
+  zeige(paketTitel(paket), [
+    el('p', `Drin sind ${anzahl(paket.steine.length)} und ${wieViele(paket.felder.length)}${paket.wenden ? ' zum Wenden' : ''}.`),
+    el('p', `Das iPhone öffnet Links im Browser statt in der App. Mit „Kopieren“ nimmst du ${paket.wenden ? 'die Liste' : 'die Steine'} mit hinüber.`),
     el('p.matt', 'Du nutzt Ackerlotse nur hier im Browser? Dann übernimm sie gleich hier.'),
   ], [['Kopieren', kopiere, 'haupt'], ['Hier übernehmen', () => empfange(text)]]);
 }
 /** Zeigt erst, was sich ändern würde. Gespeichert wird nach dem Tipp. */
 function empfange(text) {
   let paket; try { paket = lies(text); } catch (e) { melde(e.message, 6000); return; }
-  const punkte = beschreibe(mische(bestand, paket).zahlen), titel = paket.von ? `Steine von ${paket.von}` : 'Steine empfangen';
+  const punkte = beschreibe(mische(bestand, paket).zahlen), titel = paketTitel(paket);
+  if (paket.wenden) return empfangeWenden(paket, punkte, titel);
   const los = async () => {
     try { await uebernimm(mische(bestand, paket)); } catch { melde('Speichern hat nicht geklappt. Es wurde nichts geändert.', 6000); return; }
     behalte(); ton.gut(); schliesse(); ansicht(); if (bestand.felder.length) karte.zeige(alles()); packeVor();
@@ -578,6 +580,81 @@ function empfange(text) {
   };
   if (punkte.length) { zeige(titel, [el('ul', punkte.map((p) => el('li', p))), el('p.matt', 'Deine eigenen Hindernisse und Flächen bleiben erhalten. Nur was als geräumt gemeldet ist, verschwindet.')], [['Zusammenführen', los, 'haupt'], ['Abbrechen', schliesse]]); return; }
   zeige(titel, el('p', 'Hier ist schon alles drin, es gibt nichts Neues.'), [['Fertig', los, 'haupt']]);
+}
+
+// ---- Gemähte Flächen: ansehen und an die Person schicken, die wendet ----
+const handAm = (tag) => speicher.lies('gemaeht', {})[tag] ?? {};
+const gemaehteAm = (tag) => gemaehtAm(tag, { fahrten: bestand.fahrten, felder: bestand.felder, geraete: maschinen().geraete, hand: handAm(tag) });
+const summeHa = (felder) => hektar(felder.reduce((s, f) => s + qmVon(f), 0)), uhr = (t) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+/** Auf der Startseite, sobald heute gemäht ist. Am nächsten Tag steht dort noch gestern. */
+function gemaehtKarte() {
+  for (const [vor, wann] of [[0, 'Heute'], [1, 'Gestern']]) { const tag = tagVon(Date.now(), vor), l = gemaehteAm(tag).filter((e) => e.an).map((e) => e.feld); if (l.length) return knopf([el('b', `${wann} gemäht: ${wieViele(l.length)}`), el('span', `${summeHa(l)}. Ansehen und an den schicken, der wendet.`)], () => gemaehtBlatt(tag), 'wunschkarte'); }
+  return null;
+}
+const hakenZeile = (f, text, an, tippe) => knopf([el('b.hakenname', el('i.haken', { 'aria-hidden': 'true' }, an ? '✓' : ''), f.name), el('span', text)], tippe, '', { 'aria-pressed': an, 'data-feld': f.id });
+/** Flächen auf der Karte hervorheben, unten bleibt ein kurzes Blatt stehen */
+function zeigeAufKarte(titel, felder, text, knoepfe) {
+  if (!felder.length) { melde('Es ist keine Fläche angehakt.'); return; }
+  schliesse(); if (ort !== 'karte') oeffneKarte(); const ringe = felder.flatMap((f) => f.teile);
+  zeige(titel, [el('p', text), el('p.matt', 'Die Flächen sind auf der Karte gelb ausgefüllt.')], knoepfe, { offen: true }); wahl = { ringe }; karte.zeige(grenzen(ringe), undefined, 3);
+}
+function gemaehtBlatt(tag = tagVon()) {
+  const heute = tagVon(), gestern = tagVon(Date.now(), 1), box = el('div.gemaeht'); let liste = [], nachricht = null, auf = false;
+  const angehakt = () => liste.filter((e) => e.an), wann = () => tag === heute ? 'Heute' : tag === gestern ? 'Gestern' : tagText(tag);
+  const setzeHaken = (id, an) => { speicher.setze('gemaeht', letzteTage({ ...speicher.lies('gemaeht', {}), [tag]: hake(handAm(tag), id, an, liste.some((e) => e.feld.id === id && e.anteil != null)) })); male(); box.querySelector(`[data-feld="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); };
+  const male = () => {
+    liste = gemaehteAm(tag); const an = angehakt(), andere = bestand.felder.filter((f) => !liste.some((e) => e.feld.id === f.id)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    nachricht = an.length ? baueWendeText(an, tag) : null; // vorher bauen, weil das Teilen-Menü direkt nach dem Tipp aufgehen muss
+    const text = ({ feld, anteil, um }) => [besitzer(feld)?.name, hektar(qmVon(feld)), anteil == null ? 'von dir angehakt' : anteil < GANZ ? `erst etwa ${Math.max(5, Math.round(anteil * 20) * 5)} %` : `bis ${uhr(um)} Uhr`].filter(Boolean).join(' · ');
+    box.replaceChildren(el('p.gross', an.length ? `${wieViele(an.length)}, ${summeHa(an.map((e) => e.feld))}` : `${wann()} noch nichts gemäht`), ...(liste.length ? [el('div.liste', liste.map((e) => hakenZeile(e.feld, text(e), e.an, () => setzeHaken(e.feld.id, !e.an))))] : [el('p.matt', 'Fährst du mit einem Mähwerk und der App über eine eingetragene Fläche, steht sie hier von selbst.')]),
+      ...(andere.length ? [el('div.fragen', el('details', { open: auf, ontoggle: (e) => { auf = e.target.open; } }, el('summary', 'Fläche fehlt? Selbst anhaken'), el('div.liste', andere.map((f) => hakenZeile(f, [besitzer(f)?.name, hektar(qmVon(f))].filter(Boolean).join(' · '), false, () => setzeHaken(f.id, true))))))] : []));
+  };
+  const tage = el('div.wahl', { role: 'group', 'aria-label': 'Tag' }, [[heute, 'Heute'], [gestern, 'Gestern']].map(([t, name]) => { const k = knopf(name, () => { tag = t; for (const x of tage.children) x.setAttribute('aria-pressed', x === k); male(); }, '', { 'aria-pressed': t === tag }); return k; }));
+  const schicke = async () => {
+    if (!nachricht) { melde('Hake zuerst eine Fläche an.'); return; }
+    const r = await teileText(await nachricht, `ackerlotse-wenden-${tag}.txt`, 'Flächen zum Wenden');
+    if (r === 'kopiert') melde('Kopiert. Füg es jetzt in deine Nachricht ein.', 4500); if (r === 'geladen') melde('Die Datei liegt jetzt in deinen Downloads.', 4500);
+  };
+  male();
+  zeige('Gemähte Flächen', [tage, tippKasten('gemaeht'), box, el('p.matt', 'In der Nachricht stehen Name, Größe und Ort jeder angehakten Fläche. Der Link darin bringt auch die Grenzen, die Hindernisse darauf und den Namen des Landwirts mit.')],
+    [['Liste senden', schicke, 'haupt'], ['Auf der Karte zeigen', () => { const l = angehakt().map((e) => e.feld), t = tag; zeigeAufKarte(`${wann()} gemäht`, l, `${wieViele(l.length)}, zusammen ${summeHa(l)}`, [['Zur Liste', () => gemaehtBlatt(t), 'haupt'], ['Fertig', schliesse]]); }]], { zu: wunschZu });
+}
+async function baueWendeText(liste, tag) {
+  let link = null; for (const mitSteinen of [true, false]) link ??= await alsLink(packeGemaeht(liste, tag, bestand, profil.name, mitSteinen), ADRESSE); // zu lang: lieber ohne Hindernisse als ohne Link
+  return wendeText(liste, tag, { von: profil.name, link, wem: (f) => besitzer(f)?.name });
+}
+// Beim Empfänger: Die Liste bleibt auf der Startseite, bis er sie weglegt.
+const auftraege = () => speicher.lies('wenden', []), merkeAuftraege = (l) => speicher.setze('wenden', l);
+const standVon = (a) => wendeStand(a, { fahrten: bestand.fahrten, felder: bestand.felder, geraete: maschinen().geraete });
+const wendeKarten = () => auftraege().map((a) => [a, standVon(a)]).filter(([, l]) => l.length).map(([a, l]) => {
+  const offen = l.filter((e) => !e.fertig).map((e) => e.feld);
+  return knopf([el('b', offen.length ? `Zu wenden: ${wieViele(offen.length)}` : 'Alles gewendet'), el('span', `${offen.length ? `${summeHa(offen)}, gemäht` : 'Gemäht'} am ${tagText(a.tag)}${a.von ? ` von ${a.von}` : ''}`)], () => wendeBlatt(a.am), 'wunschkarte wenden');
+});
+function empfangeWenden(paket, punkte, titel) {
+  const { wenden } = paket, dabei = wenden.felder.map((w) => [w, paket.felder.find((f) => f.id === w.id)]).filter(([, f]) => f);
+  if (!dabei.length) { melde('In der Liste sind keine Flächen.', 6000); return; }
+  const los = async () => {
+    try { await uebernimm(mische(bestand, paket)); } catch { melde('Speichern hat nicht geklappt. Es wurde nichts geändert.', 6000); return; }
+    const ids = wenden.felder.map((w) => (bestand.felder.find((f) => f.id === w.id) ?? bestand.felder.find((f) => kennungen(f).includes(w.id)))?.id);
+    const alt = auftraege(), gleiche = (a) => a.von === paket.von && a.tag === wenden.tag, neu = { ...neuerAuftrag(paket, ids), ...(alt.some(gleiche) && { am: alt.find(gleiche).am, hand: alt.find(gleiche).hand }) }; // noch einmal geschickt: Abgehaktes bleibt
+    merkeAuftraege([...alt.filter((a) => !gleiche(a)), neu]); behalte(); ton.gut(); schliesse(); ansicht(); wendeBlatt(neu.am);
+  };
+  zeige(titel, [el('p', `Gemäht am ${tagText(wenden.tag)}. ${dabei.length === 1 ? 'Diese Fläche muss' : 'Diese Flächen müssen'} gewendet werden:`),
+    el('ul', dabei.map(([w, f]) => el('li', `${f.name}, ${hektar(qmVon(f))}${w.teil ? ', erst zum Teil gemäht' : ''}`))),
+    punkte.length > 0 && [el('h3', 'Das kommt auf deiner Karte dazu'), el('ul', punkte.map((p) => el('li', p)))], el('p.matt', 'Deine eigenen Flächen und Hindernisse bleiben erhalten.')], [['Übernehmen', los, 'haupt'], ['Abbrechen', schliesse]]);
+}
+/** am: Zeitpunkt des Empfangs, daran erkennt man die Liste */
+function wendeBlatt(am) {
+  const a = auftraege().find((x) => x.am === am), box = el('div.gemaeht'); if (!a) return;
+  const male = () => {
+    const l = standVon(a), offen = l.filter((e) => !e.fertig).map((e) => e.feld);
+    box.replaceChildren(el('p.gross', offen.length ? `Noch ${wieViele(offen.length)}, ${summeHa(offen)}` : 'Alles gewendet'), el('div.liste', l.map((e) => hakenZeile(e.feld, [besitzer(e.feld)?.name, hektar(qmVon(e.feld)), e.teil && 'erst zum Teil gemäht', e.fertig && 'gewendet'].filter(Boolean).join(' · '), e.fertig, () => { a.hand[e.feld.id] = !e.fertig; merkeAuftraege(auftraege().map((x) => x.am === am ? a : x)); male(); box.querySelector(`[data-feld="${CSS.escape(e.feld.id)}"]`)?.focus({ preventScroll: true }); }))));
+  };
+  male();
+  zeige(`Zu wenden${a.von ? `, von ${a.von}` : ''}`, [el('p', `Gemäht am ${tagText(a.tag)}.`), tippKasten('wenden'), box], [['Auf der Karte zeigen', () => {
+    const l = standVon(a), offen = l.filter((e) => !e.fertig), f = (offen.length ? offen : l).map((e) => e.feld);
+    zeigeAufKarte(offen.length ? 'Noch zu wenden' : 'Alles gewendet', f, `${wieViele(f.length)}, zusammen ${summeHa(f)}. Tippe auf eine Fläche, um dort loszufahren.`, [['Zur Liste', () => wendeBlatt(am), 'haupt'], ['Fertig', schliesse]]);
+  }, 'haupt'], ['Liste weglegen', () => { merkeAuftraege(auftraege().filter((x) => x.am !== am)); schliesse(); melde('Weggelegt. Die Flächen bleiben auf deiner Karte.', 4500); }]], { zu: wunschZu });
 }
 /** Android: Datei oder Nachricht kam über das Teilen-Menü, sw.js hat sie abgelegt. */
 async function holeEingang() {

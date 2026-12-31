@@ -223,7 +223,7 @@ export class Fahrt {
   fuerWen() { const f = this.auto && this.hauptfeld(); return f ? besitzer(f) : this.landwirt; }
   setzeLandwirt(l) { this.auto = false; this.landwirt = l; if (bestand.fahrten.some((f) => f.id === this.id)) this.sichere(); }
   setzeFeld(f) { this.feld = this.erkennung.feld = f; if (this.auto) this.landwirt = besitzer(f); this.erkennung.leer(); }
-  sichere() { this.gesichert = Date.now(); if (this.meter < 30) return; setze('fahrten', { id: this.id, start: this.start, ende: Date.now(), feld: this.hauptfeld()?.id ?? null, landwirt: this.fuerWen()?.id ?? null, meter: Math.round(this.meter), breite: this.masse.flaeche, geraet: namen(this.geraete), geraetId: this.geraete[0]?.id, ...(this.geraete.length > 1 && { geraetIds: this.geraete.map((g) => g.id) }), weg: this.weg.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]) }); }
+  sichere() { this.gesichert = Date.now(); if (this.meter < 30) return; setze('fahrten', { id: this.id, start: this.start, ende: Date.now(), feld: this.hauptfeld()?.id ?? null, landwirt: this.fuerWen()?.id ?? null, meter: Math.round(this.meter), breite: this.masse.flaeche, getan: this.getan, geraet: namen(this.geraete), geraetId: this.geraete[0]?.id, ...(this.geraete.length > 1 && { geraetIds: this.geraete.map((g) => g.id) }), weg: this.weg.map((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]) }); }
 
   zeigeWarnung(w) {
     const n = w?.naechster;
