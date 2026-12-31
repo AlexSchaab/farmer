@@ -63,6 +63,7 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/austausch.js`: Steine und Flächen packen, prüfen, zusammenführen, `js/datei.js`: Teilen-Menü oder Download
 - `js/teilen.js`: QR-Code und Link zum Weitergeben, fest auf `https://alexschaab.github.io/farmer/`
 - `daten/gebiet.json`: Karte und vorerkannte Felder, gebaut von `werkstatt/gebiet.py`
+- `briefkasten/`: Cloudflare Worker, der Rückmeldungen als Issue ablegt, eigene `README.md`. Gehört nicht zur App
 
 ## Neues Modul
 
