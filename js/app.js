@@ -10,7 +10,7 @@ import { Fahrt } from './fahrt.js';
 import { GANZ, gemaehtAm, hake, letzteTage, neuerAuftrag, packeGemaeht, qmVon, tagText, tagVon, wendeStand, wendeText } from './gemaeht.js';
 import { flaeche, hektar, inFlaeche, innenpunkt, kasten, vereinfacheRing, weite, zurStrecke } from './geo.js';
 import { Gebiet, Karte } from './karte.js';
-import { aktiveMasse, aktivesGeraet, geprueft, geraeteBlatt, geraetKacheln, geraetWahl, gespannText, maschinen, merkeGespann, richteEin, traktorWahl, uebernimmMaschinen } from './geraetblatt.js';
+import { aktiveMasse, anhaengeBlatt, dran, geprueft, geraeteBlatt, geraetKacheln, geraetWahl, gespannText, maschinen, merkeGespann, richteEin, traktorWahl, uebernimmMaschinen } from './geraetblatt.js';
 import { jahr, sauberesProfil } from './hof.js';
 import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon, freieFarbe, landFarbe, landwirt, landwirte } from './landwirte.js';
 import { audio, el, knopf, melde, speicher, stelle, ton, werte } from './kern.js';
@@ -377,7 +377,7 @@ function vorhaben() {
 function startKarte() {
   const v = vorhaben(), ziel = v.feld ?? v.hier;
   return el('section.startkarte', { 'aria-label': 'Losfahren' }, woKnopf(v),
-    el('div.womit', el('h2', 'Was ist gerade dran?'), traktorWahl(frischeStartkarte), geraetKacheln(() => {}, { mehr: true, hier: ziel && zuletztAuf(ziel.id, bestand.fahrten, maschinen().geraete) })),
+    el('div.womit', el('div.womitkopf', el('h2', 'Was ist gerade dran?'), knopf('Mehrere anhängen', () => anhaengeBlatt(), 'tippknopf')), traktorWahl(frischeStartkarte), geraetKacheln(() => {}, { mehr: true, hier: ziel && zuletztAuf(ziel.id, bestand.fahrten, maschinen().geraete) })),
     !geprueft() && knopf('Maße noch nicht nachgemessen. Jetzt messen', geraeteBlatt, 'messen'),
     knopf('Losfahren', () => losfahren(), 'haupt gross'), bestand.fahrten.length > 0 && tippKasten('startkarte', { verstanden: true }));
 }
@@ -417,10 +417,10 @@ function fahre({ feld: f = null, hier = null, landwirt: wer }) {
   fuer = null; vorwahl = null; zurKarte(); audio(); schliesse(); hausStopp(); app.replaceChildren(); merkeGespann();
   if (stand() === 'default' && !speicher.lies('mitteilungGefragt', false)) { speicher.setze('mitteilungGefragt', true); erlaube(); }
   behalte();
-  const geraet = aktivesGeraet(), masse = aktiveMasse(), protokoll = new Protokoll({ art: 'fahrt', minuten: 60, masse: { ...masse, art: geraet.typ } }), gefragt = new Set();
+  const geraete = dran(), masse = aktiveMasse(), protokoll = new Protokoll({ art: 'fahrt', minuten: 60, masse: { ...masse, art: geraete.map((g) => g.typ).join('+') } }), gefragt = new Set();
   fahrt = new Fahrt({
-    karte, geraet, masse, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), beiVerboten: standortBlatt, feld: hier, auto, landwirt: auto ? (f ?? hier) && besitzer(f ?? hier) : wer, ziel: werte.ortsfrage ? f : null, beiFern: (d) => frageOrt(f, d, gefragt), beiDa: () => app.querySelector('.frage.ortsfrage')?.remove(),
-    beiGeraet: () => geraetWahl({ fahrt: true, danach2: () => { merkeGespann(); fahrt?.setzeGeraet(aktivesGeraet(), aktiveMasse()); } }), beiRollt: () => { if (blatt.querySelector('.geraetwahl')) schliesse(); },
+    karte, geraete, masse, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), beiVerboten: standortBlatt, feld: hier, auto, landwirt: auto ? (f ?? hier) && besitzer(f ?? hier) : wer, ziel: werte.ortsfrage ? f : null, beiFern: (d) => frageOrt(f, d, gefragt), beiDa: () => app.querySelector('.frage.ortsfrage')?.remove(),
+    beiGeraet: () => geraetWahl({ fahrt: true, danach2: () => { merkeGespann(); fahrt?.setzeGeraete(dran(), aktiveMasse()); } }), beiRollt: () => { if (blatt.querySelector('.geraetwahl')) schliesse(); },
     beiFeld: (x) => { if (app.querySelector('.frage.ortsfrage')) return; const b = besitzer(x), id = b?.id ?? null; if (id === (fahrt.landwirt?.id ?? null) || gefragt.has(id)) return; gefragt.add(id); frageLandwirt(x, b); }, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
     beiVorschlag: (v) => { ton.gut(); frage(`Neue Fläche: ${ART[v.art]}, ${hektar(flaeche(v.ring))}`, 'Du fährst gerade auf einem Feld, das noch nicht eingetragen ist.', [v.ring]); },
     beiRunde: (ring) => { ton.gut(); frage(`Runde geschlossen: ${hektar(flaeche(ring))}`, 'Du hast eine Fläche umfahren, die noch nicht eingetragen ist.', [ring]); },

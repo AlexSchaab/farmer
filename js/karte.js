@@ -195,11 +195,11 @@ export class Karte {
     if (q.test) this.testRing(x, y, k * 1.35);
     if ((q.n ?? 1) > 1 && !klein) this.schrift(`${q.n}×`, x + k * 1.4, y - k, 11, 800);
   }
-  /** Bearbeitete Bahn: Punkte mit Kurs, Breite in Metern */
-  bahn(weg, breite) {
-    const g = this.g, k = this.sicht(), h = breite / 2; g.beginPath();
-    for (let i = 1; i < weg.length; i++) {
-      const a = weg[i - 1], b = weg[i]; if (b.neu || b.x < k[0] || b.x > k[2] || b.y < k[1] || b.y > k[3]) continue;
+  /** Bearbeitete Bahnen, je Gerät eine: { weg: Punkte mit Kurs, breite in Metern }. In einem Zug gefüllt, damit Überlappung nicht dunkler wird. */
+  bahnen(alle) {
+    const g = this.g, k = this.sicht(); g.beginPath();
+    for (const { weg, breite } of alle) for (let i = 1; i < weg.length; i++) {
+      const a = weg[i - 1], b = weg[i], h = breite / 2; if (b.neu || b.x < k[0] || b.x > k[2] || b.y < k[1] || b.y > k[3]) continue;
       const q = [[a.x - Math.cos(a.kurs) * h, a.y + Math.sin(a.kurs) * h], [a.x + Math.cos(a.kurs) * h, a.y - Math.sin(a.kurs) * h], [b.x + Math.cos(b.kurs) * h, b.y - Math.sin(b.kurs) * h], [b.x - Math.cos(b.kurs) * h, b.y + Math.sin(b.kurs) * h]].map((p) => this.zu(p));
       if (q.some((p) => !p)) continue; q.forEach((p, n) => n ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath();
     }

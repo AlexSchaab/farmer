@@ -1,61 +1,98 @@
 // Blätter für Traktor und Geräte: auswählen, anlegen, ausmessen. Zu jedem Maß steht dabei, wo man misst und wofür die App es braucht.
-import { neueId } from './db.js';
-import { GERAETE, GRENZEN, GRUPPEN, inWorten, liesMeter, masse, meter, neuerTraktor, neuesGeraet, sauber, typ } from './geraete.js';
+import { bestand, neueId } from './db.js';
+import { angehaengt, GERAETE, gespannMasse, GRENZEN, GRUPPEN, HOECHSTENS, inWorten, liesMeter, masse, meter, namen, neuerTraktor, neuesGeraet, sauber, typ } from './geraete.js';
 import { el, knopf, melde, speicher, ton, werte } from './kern.js';
 import { skizze } from './skizze.js';
-import { nachGebrauch, traktorFuer } from './startklar.js';
+import { gespanne, kennung, nachGebrauch, traktorFuer } from './startklar.js';
+import { tipp } from './tipps.js';
 
 let hof = sauber(speicher.lies('maschinen', null), werte), zeige, schliesse, danach = () => {}, fest = false; // fest: Traktor von Hand gewählt, bis zur nächsten Fahrt
 /** Blätter kommen aus app.js. beiWechsel(nurWahl): ein anderes Gerät (nurWahl) oder andere Maße gelten */
 export function richteEin(was) { ({ zeige, schliesse, beiWechsel: danach } = was); }
 export const maschinen = () => hof;
-export const aktivesGeraet = () => hof.geraete.find((g) => g.id === hof.aktiv);
-export const aktiveMasse = () => masse(hof.traktor, aktivesGeraet());
-export const geprueft = () => hof.traktor.gemessen && aktivesGeraet().gemessen;
+/** Alles, was gerade dran ist, von vorn nach hinten. Mindestens ein Gerät. */
+export const dran = () => angehaengt(hof);
+export const aktiveMasse = () => gespannMasse(hof.traktor, dran());
+export const geprueft = () => hof.traktor.gemessen && dran().every((g) => g.gemessen);
+const dranIds = () => [hof.aktiv, ...hof.dazu];
 function sichere(neu, nurWahl = false) { hof = sauber(neu); speicher.setze('maschinen', hof); danach(nurWahl); }
-const waehleGeraet = (id) => sichere({ ...hof, aktiv: id, faehrt: traktorFuer(hof, id, fest) }, true);
+const waehleGeraete = ([id, ...dazu]) => sichere({ ...hof, aktiv: id, dazu, faehrt: traktorFuer(hof, id, fest) }, true);
+/** Ein Gerät dazuhängen oder abhängen. Der Traktor bleibt, er steht ja schon davor. false: Es war das letzte oder es sind schon zu viele. */
+function haengeUm(id) {
+  const da = dranIds(), neu = da.includes(id) ? da.filter((x) => x !== id) : [...da, id];
+  if (!neu.length) { melde('Ein Gerät muss dran bleiben. Tippe zuerst das andere an.', 4000); return false; }
+  if (neu.length > HOECHSTENS) { melde(`Mehr als ${HOECHSTENS} Geräte gehen nicht. Tippe eines an, um es abzuhängen.`, 4000); return false; }
+  sichere({ ...hof, aktiv: neu[0], dazu: neu.slice(1) }, true); return true;
+}
 const waehleTraktor = (id) => { fest = true; sichere({ ...hof, faehrt: id }, true); };
 /** Beim Losfahren: merkt sich, welches Gerät wann an welchem Traktor hing. Danach reicht der Tipp aufs Gerät. */
-export function merkeGespann() { fest = false; hof = sauber({ ...hof, geraete: hof.geraete.map((g) => g.id === hof.aktiv ? { ...g, traktor: hof.faehrt, zuletzt: Date.now() } : g) }); speicher.setze('maschinen', hof); }
+export function merkeGespann() { fest = false; hof = sauber({ ...hof, geraete: hof.geraete.map((g) => dranIds().includes(g.id) ? { ...g, traktor: hof.faehrt, zuletzt: Date.now() } : g) }); speicher.setze('maschinen', hof); }
+const breiteText = (geraete) => geraete.length > 1 ? `zusammen ${meter(gespannMasse(hof.traktor, geraete).flaeche)}` : meter(geraete[0].breite);
 /** Womit gefahren wird, in Worten. Der Traktor steht nur dabei, wenn es mehrere gibt. */
-export const gespannText = () => `${aktivesGeraet().name}, ${meter(aktivesGeraet().breite)}${hof.traktoren.length > 1 ? `, ${hof.traktor.name}` : ''}`;
+export const gespannText = () => `${namen(dran())}, ${breiteText(dran())}${hof.traktoren.length > 1 ? `, ${hof.traktor.name}` : ''}`;
 
 /** Traktoren zum Antippen, null bei nur einem. tippe(): nach der Wahl */
 export const traktorWahl = (tippe) => hof.traktoren.length > 1 && el('div.wer', { role: 'group', 'aria-label': 'Welcher Traktor?' }, hof.traktoren.map((t) => knopf(t.name, () => { waehleTraktor(t.id); tippe(); }, 'traktorchip', { 'aria-pressed': t.id === hof.faehrt })));
-/** Alle Geräte als Bild, das zuletzt gefahrene zuerst. hier: Kennung des Geräts, das zuletzt auf dieser Fläche war. mehr: Kachel zum Anlegen */
-export const geraetKacheln = (tippe, { hier = null, mehr = false } = {}) => el('div.gespann', { role: 'group', 'aria-label': 'Welches Gerät ist dran?' }, nachGebrauch(hof.geraete).map((g) => knopf([
-  el('span.klein.skizze', { html: skizze(hof.traktoren.find((t) => t.id === g.traktor) ?? hof.traktor, g, 'alles'), 'aria-hidden': 'true' }), el('b', g.name), el('small', meter(g.breite)), g.id === hier && el('small.hier', 'zuletzt hier'),
-], () => { waehleGeraet(g.id); tippe(); }, 'geraetkachel', { 'aria-pressed': g.id === hof.aktiv })), mehr && knopf([el('span.klein.plus', { 'aria-hidden': 'true' }, '+'), el('b', 'Gerät hinzufügen')], artenBlatt, 'geraetkachel'));
+/** Was es zur Auswahl gibt, als Listen von Geräten: jedes einzeln, dazu was schon einmal zusammen dran war oder es gerade ist. Zuletzt Gefahrenes zuerst. */
+function auswahl() {
+  const mehrere = gespanne(bestand.fahrten, hof.geraete), jetzt = dranIds(); if (jetzt.length > 1 && !mehrere.some((x) => kennung(x.ids) === kennung(jetzt))) mehrere.unshift({ ids: jetzt, zuletzt: Infinity });
+  return nachGebrauch([...mehrere, ...hof.geraete.map((g) => ({ ids: [g.id], zuletzt: g.zuletzt }))]);
+}
+/** Alles als Bild, ein Tipp wählt. hier: Kennung dessen, was zuletzt auf dieser Fläche war. mehr: Kachel zum Anlegen */
+export const geraetKacheln = (tippe, { hier = null, mehr = false } = {}) => el('div.gespann', { role: 'group', 'aria-label': 'Welches Gerät ist dran?' }, auswahl().map(({ ids }) => {
+  const gs = angehaengt({ ...hof, aktiv: ids[0], dazu: ids.slice(1) });
+  return knopf([
+    el('span.klein.skizze', { html: skizze(hof.traktoren.find((t) => t.id === gs[0].traktor) ?? hof.traktor, gs, 'alles'), 'aria-hidden': 'true' }), el('b', namen(gs)), el('small', breiteText(gs)), kennung(ids) === hier && el('small.hier', 'zuletzt hier'),
+  ], () => { waehleGeraete(ids); tippe(); }, `geraetkachel${ids.length > 1 ? ' mehrere' : ''}`, { 'aria-pressed': kennung(ids) === kennung(dranIds()) });
+}), mehr && knopf([el('span.klein.plus', { 'aria-hidden': 'true' }, '+'), el('b', 'Gerät hinzufügen')], () => artenBlatt(), 'geraetkachel'));
 /** Schnelle Auswahl: Ein Tipp aufs Bild wählt und schließt. danach2(): nach der Wahl. fahrt: Während der Fahrt bleibt die Karte sichtbar und es gibt nichts anzulegen. */
 export function geraetWahl({ danach2, fahrt = false, hier } = {}) {
-  const fertig = () => { schliesse(); danach2?.(); };
-  const kasten = zeige('Was ist gerade dran?', [traktorWahl(() => { danach2?.(); geraetWahl({ danach2, fahrt, hier }); }), geraetKacheln(fertig, { hier })], fahrt ? [] : [['Gerät hinzufügen', artenBlatt], ['Maße ansehen', geraeteBlatt]], { offen: fahrt });
+  const fertig = () => { schliesse(); danach2?.(); }, mehrere = hof.geraete.length > 1 || !fahrt ? [['Mehrere anhängen', () => anhaengeBlatt({ danach2, fahrt })]] : [];
+  const kasten = zeige('Was ist gerade dran?', [traktorWahl(() => { danach2?.(); geraetWahl({ danach2, fahrt, hier }); }), geraetKacheln(fertig, { hier })], fahrt ? mehrere : [...mehrere, ['Gerät hinzufügen', () => artenBlatt()], ['Maße ansehen', geraeteBlatt]], { offen: fahrt });
+  kasten.classList.add('geraetwahl');
+}
+/** Mehrere Geräte zugleich: Jeder Tipp hängt eines an oder ab und gilt sofort. danach2(): nach jeder Änderung. fahrt: wie bei geraetWahl() */
+export function anhaengeBlatt({ danach2, fahrt = false } = {}) {
+  const platz = el('div.skizze'), ergebnis = el('p.ergebnis', { 'aria-live': 'polite' }), rat = el('p.offen', { hidden: true });
+  const zeilen = hof.geraete.map((g) => [g, knopf([el('i', { 'aria-hidden': 'true' }), el('span', el('b', g.name), el('small', kurz(g)))], () => { if (haengeUm(g.id)) { ton.tipp(); neu(); danach2?.(); } }, 'anhaengen')]);
+  const neu = () => {
+    const gs = dran(), hinten = gs.filter((g) => g.lage === 'hinten'), offen = gs.filter((g) => !g.gemessen);
+    for (const [g, k] of zeilen) k.setAttribute('aria-pressed', gs.some((x) => x.id === g.id));
+    platz.innerHTML = skizze(hof.traktor, gs, 'alles');
+    ergebnis.replaceChildren(el('b', gs.length > 1 ? `${gs.length} Geräte dran: ` : 'Dran ist: '), `${namen(gs)}, ${breiteText(gs)}.`);
+    const hinweise = [hinten.length > 1 && 'Es hängen mehrere Geräte hinten. Miss bei jedem ab dem Traktor, nicht ab dem Gerät davor.', offen.length > 0 && `Noch nicht nachgemessen: ${offen.map((g) => g.name).join(' und ')}. Miss vor der Fahrt nach, damit die Warnung stimmt.`].filter(Boolean);
+    rat.hidden = !hinweise.length; rat.textContent = hinweise.join(' ');
+  };
+  neu();
+  const kasten = zeige('Was hängt alles dran?', [!fahrt && tipp('anhaengen'), el('div.anhaengeliste', { role: 'group', 'aria-label': 'Geräte an- und abhängen' }, zeilen.map(([, k]) => k)), hof.geraete.length < 2 && el('p', 'Du hast erst ein Gerät angelegt. Leg das zweite an, dann kannst du beide anhängen.'), platz, ergebnis, rat],
+    [['Fertig', schliesse, 'haupt'], ...(fahrt ? [] : [['Neues Gerät anlegen', () => artenBlatt(true)]])], { offen: fahrt });
   kasten.classList.add('geraetwahl');
 }
 /** Aus einer Sicherungsdatei */
 export function uebernimmMaschinen(m) { if (m && typeof m === 'object') sichere(m); }
 
-const bild = (g, was, t = hof.traktor) => el('div.skizze', { html: skizze(t, g, was) });
 const kurz = (g) => `${meter(g.breite)}, ${g.lage === 'mitte' ? 'zwischen den Achsen' : g.lage}${g.gemessen ? '' : ', noch nicht gemessen'}`;
 
 /** Übersicht: Womit fahre ich gerade? */
 export function geraeteBlatt() {
-  const g = aktivesGeraet(), m = aktiveMasse(), w = inWorten(m);
+  const gs = dran(), an = (x) => dranIds().includes(x.id);
   zeige('Traktor und Geräte', [
-    el('h3', 'Welches Gerät ist dran?'),
-    el('div.geraete', { role: 'group', 'aria-label': 'Gerät wählen' }, hof.geraete.map((x) => el('div', { 'data-an': String(x.id === hof.aktiv) }, knopf([el('b', x.name), el('span', kurz(x))], () => { waehleGeraet(x.id); geraeteBlatt(); }, 'waehl', { 'aria-pressed': x.id === hof.aktiv }), knopf('Maße', () => geraetBlatt(x), 'aendern', { 'aria-label': `Maße von ${x.name} ändern` })))),
-    el('p', 'Das GPS kennt nur den Ort deines Handys. Mit den Maßen rechnet die App aus, wo dein Gerät arbeitet. Dort merkt sie Steine, und davor warnt sie.'),
-    bild(g, 'alles'), el('p.ergebnis', el('b', g.name), ` arbeitet ${w.laengs}, ${w.quer}.`),
-    !geprueft() && el('p.offen', `Noch nicht nachgemessen: ${[!hof.traktor.gemessen && 'Traktor', !g.gemessen && g.name].filter(Boolean).join(' und ')}. Bis dahin rechnet die App mit üblichen oder früher eingestellten Werten.`),
+    el('h3', 'Was ist dran?'),
+    el('div.geraete', { role: 'group', 'aria-label': 'Gerät wählen' }, hof.geraete.map((x) => el('div', { 'data-an': String(an(x)) }, knopf([el('b', x.name), el('span', kurz(x))], () => { waehleGeraete([x.id]); geraeteBlatt(); }, 'waehl', { 'aria-pressed': an(x) }), knopf('Maße', () => geraetBlatt(x), 'aendern', { 'aria-label': `Maße von ${x.name} ändern` })))),
+    knopf('Mehrere gleichzeitig anhängen', () => anhaengeBlatt()),
+    el('p', 'Das GPS kennt nur den Ort deines Handys. Mit den Maßen rechnet die App aus, wo jedes Gerät arbeitet. Dort merkt sie Steine, und davor warnt sie.'),
+    el('div.skizze', { html: skizze(hof.traktor, gs, 'alles') }), gs.map((g) => { const w = inWorten(masse(hof.traktor, g)); return el('p.ergebnis', el('b', g.name), ` arbeitet ${w.laengs}, ${w.quer}.`); }),
+    !geprueft() && el('p.offen', `Noch nicht nachgemessen: ${[!hof.traktor.gemessen && 'Traktor', ...gs.map((g) => !g.gemessen && g.name)].filter(Boolean).join(' und ')}. Bis dahin rechnet die App mit üblichen oder früher eingestellten Werten.`),
     el('h3', hof.traktoren.length > 1 ? 'Welcher Traktor fährt?' : 'Traktor'),
     hof.traktoren.length > 1 ? el('div.geraete', { role: 'group', 'aria-label': 'Traktor wählen' }, hof.traktoren.map((t) => el('div', { 'data-an': String(t.id === hof.faehrt) }, knopf([el('b', t.name), el('span', t.gemessen ? 'Ausgemessen' : 'Noch nicht gemessen')], () => { waehleTraktor(t.id); geraeteBlatt(); }, 'waehl', { 'aria-pressed': t.id === hof.faehrt }), knopf('Maße', () => traktorBlatt(t), 'aendern', { 'aria-label': `Maße von ${t.name} ändern` }))))
       : el('div.liste', knopf([el('b', hof.traktor.name === 'Traktor' ? 'Traktor und Platz vom Handy' : hof.traktor.name), el('span', hof.traktor.gemessen ? 'Ändern' : 'Ausmessen')], () => traktorBlatt(hof.traktor))),
     knopf('Weiteren Traktor hinzufügen', () => traktorBlatt(neuerTraktor(neueId()), true)),
     el('p.matt', 'Jeden Traktor misst du nur einmal. Die App merkt sich, welches Gerät zuletzt an welchem Traktor hing.'),
-  ], [['Fertig', schliesse, 'haupt'], ['Gerät hinzufügen', artenBlatt]]);
+  ], [['Fertig', schliesse, 'haupt'], ['Gerät hinzufügen', () => artenBlatt()]]);
 }
-function artenBlatt() {
-  zeige('Was für ein Gerät?', Object.entries(GRUPPEN).flatMap(([k, name]) => [el('h3', name), el('div.liste.arten-liste', GERAETE.filter((g) => g.gruppe === k).map((g) => knopf([el('b', g.name), el('span', g.auch)], () => geraetBlatt(neuesGeraet(g.id, neueId()), true))))]), [['Zurück', geraeteBlatt]]);
+/** dazu: Das neue Gerät kommt zu dem, was schon dran ist */
+function artenBlatt(dazu = false) {
+  zeige('Was für ein Gerät?', Object.entries(GRUPPEN).flatMap(([k, name]) => [el('h3', name), el('div.liste.arten-liste', GERAETE.filter((g) => g.gruppe === k).map((g) => knopf([el('b', g.name), el('span', g.auch)], () => geraetBlatt(neuesGeraet(g.id, neueId()), true, dazu))))]), [['Zurück', dazu ? () => anhaengeBlatt() : geraeteBlatt]]);
 }
 
 /**
@@ -92,7 +129,7 @@ function traktorBlatt(alt, istNeu = false) {
     sichere({ ...hof, traktoren: istNeu ? [...hof.traktoren, fertig] : hof.traktoren.map((x) => x.id === t.id ? fertig : x), faehrt: istNeu ? t.id : hof.faehrt }); ton.gut(); melde(`„${fertig.name}“ gespeichert`); geraeteBlatt();
   };
   const loesche = () => zeige(`„${alt.name}“ löschen?`, el('p', 'Die Maße gehen verloren. Deine Geräte, Steine und Fahrten bleiben.'), [['Löschen', () => { sichere({ ...hof, traktoren: hof.traktoren.filter((x) => x.id !== t.id) }); melde('Gelöscht'); geraeteBlatt(); }, 'rot'], ['Behalten', () => traktorBlatt(alt)]]);
-  const neu = () => { platz.innerHTML = skizze(t, null, 'traktor'); }; neu();
+  const neu = () => { platz.innerHTML = skizze(t, [], 'traktor'); }; neu();
   const felder = [
     feld(t, 'vorn', G.vorn, { z: 'A', name: 'Handy bis vorn', wo: 'Vom Handy gerade nach vorn bis zu den Kupplungspunkten der Fronthydraulik. Ohne Fronthydraulik bis ganz vorn am Traktor.', warum: 'Hier beginnt jedes Gerät, das vorn hängt. Vor Masten und Löchern warnt die App ab der Traktorfront.' }, neu),
     feld(t, 'hinten', G.hinten, { z: 'B', name: 'Handy bis hinten', wo: 'Vom Handy gerade nach hinten bis zu den Kugeln der Unterlenker. Für gezogene Geräte zählt das Zugmaul, meist fast dieselbe Stelle.', warum: 'Hier beginnt jedes Gerät, das hinten hängt.' }, neu),
@@ -104,10 +141,10 @@ function traktorBlatt(alt, istNeu = false) {
   [['Speichern', speichere, 'haupt'], ['Zurück', geraeteBlatt]]);
 }
 
-function geraetBlatt(alt, istNeu = false) {
+function geraetBlatt(alt, istNeu = false, dazu = false) {
   const g = { ...alt }, a = typ(g.typ), G = GRENZEN.geraet, platz = el('div.skizze.fest'), ergebnis = el('p.ergebnis', { 'aria-live': 'polite' }), box = el('div.massfelder');
   const name = el('input', { type: 'text', value: g.name, maxlength: '32', placeholder: 'Zum Beispiel Heckmulcher', 'aria-label': 'Name des Geräts', autocomplete: 'off', enterkeyhint: 'done' });
-  const neu = () => { platz.innerHTML = skizze(hof.traktor, g, 'geraet'); const w = inWorten(masse(hof.traktor, g)); ergebnis.replaceChildren(el('b', 'Ergebnis: '), `Das Gerät arbeitet ${w.laengs}, ${w.quer}.`); };
+  const neu = () => { platz.innerHTML = skizze(hof.traktor, [g], 'geraet'); const w = inWorten(masse(hof.traktor, g)); ergebnis.replaceChildren(el('b', 'Ergebnis: '), `Das Gerät arbeitet ${w.laengs}, ${w.quer}.`); };
   let felder = [];
   const baue = () => {
     const wo = { vorn: `Von den Kupplungspunkten vorn am Traktor nach vorn bis ${a.punkt}.`, hinten: g.gezogen ? `Vom Zugmaul nach hinten bis ${a.punkt}, bei gerade stehendem Gespann.` : `Von den Kugeln der Unterlenker nach hinten bis ${a.punkt}.`, mitte: `Vom Handy gerade nach vorn bis ${a.punkt}.` }[g.lage];
@@ -128,9 +165,9 @@ function geraetBlatt(alt, istNeu = false) {
   const speichere = () => {
     if (!felder.every((f) => f.pruefe())) return;
     const fertig = { ...g, name: name.value.trim() || a.name, gemessen: true }, da = hof.geraete.some((x) => x.id === g.id);
-    sichere({ ...hof, geraete: da ? hof.geraete.map((x) => x.id === g.id ? fertig : x) : [...hof.geraete, fertig], aktiv: istNeu ? g.id : hof.aktiv }); ton.gut(); melde(`„${fertig.name}“ gespeichert`); geraeteBlatt();
+    sichere({ ...hof, geraete: da ? hof.geraete.map((x) => x.id === g.id ? fertig : x) : [...hof.geraete, fertig], ...(istNeu && (dazu && hof.dazu.length + 1 < HOECHSTENS ? { dazu: [...hof.dazu, g.id] } : !dazu && { aktiv: g.id, dazu: [] })) }); ton.gut(); melde(`„${fertig.name}“ gespeichert`); if (dazu) anhaengeBlatt(); else geraeteBlatt();
   };
   const loesche = () => zeige(`„${alt.name}“ löschen?`, el('p', 'Die Maße gehen verloren. Deine Steine und Fahrten bleiben.'), [['Löschen', () => { sichere({ ...hof, geraete: hof.geraete.filter((x) => x.id !== g.id) }); melde('Gelöscht'); geraeteBlatt(); }, 'rot'], ['Behalten', () => geraetBlatt(alt)]]);
   zeige(istNeu ? a.name : 'Gerät ausmessen', [platz, ergebnis, el('p', istNeu ? 'Eingetragen sind übliche Werte. Bitte miss nach, jedes Gerät ist etwas anders.' : `Art: ${a.name}. ${g.gemessen ? '' : 'Diese Werte sind noch nicht nachgemessen.'}`), el('label.eingabe', 'Name', name), lage, zugBox, box, !istNeu && hof.geraete.length > 1 && knopf('Dieses Gerät löschen', loesche, 'rot')],
-    [['Speichern', speichere, 'haupt'], istNeu ? ['Zurück', artenBlatt] : ['Zurück', geraeteBlatt]]);
+    [['Speichern', speichere, 'haupt'], istNeu ? ['Zurück', () => artenBlatt(dazu)] : ['Zurück', geraeteBlatt]]);
 }

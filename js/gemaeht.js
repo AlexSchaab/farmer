@@ -13,8 +13,8 @@ export const tagVon = (t = Date.now(), vor = 0) => { const d = new Date(t); d.se
 /** Was wurde auf der Fahrt gemacht? Fahrten bis Version 21 kennen nur das Gerät, manchmal nur dessen Namen. */
 export function wasGetan(fahrt, geraete = []) {
   if (fahrt.getan) return fahrt.getan;
-  const g = geraete.find((x) => x.id === fahrt.geraetId) ?? geraete.find((x) => x.name === fahrt.geraet); if (g) return getan(g);
-  const t = GERAETE.find((x) => x.name === fahrt.geraet); return t ? getan({ typ: t.id }) : null;
+  const g = geraete.find((x) => x.id === fahrt.geraetId) ?? geraete.find((x) => x.name === fahrt.geraet); if (g) return getan([g]);
+  const t = GERAETE.find((x) => x.name === fahrt.geraet); return t ? getan([{ typ: t.id }]) : null;
 }
 
 const gemerkt = new Map(); // Fahrt und Flächen ändern sich selten, die Startseite wird oft gezeichnet

@@ -60,8 +60,20 @@ export const GERAETE = [
 ];
 const TYP = new Map(GERAETE.map((g) => [g.id, g]));
 export const typ = (id) => TYP.get(id) ?? TYP.get('anderes');
-export const rat = (g) => typ(g.typ).rat ?? 'Mähwerk anheben.';
-export const getan = (g) => typ(g.typ).getan ?? (typ(g.typ).gruppe === 'maehen' ? 'gemäht' : 'bearbeitet');
+/** Was in der Mitteilung steht, bei mehreren Geräten jeder Rat einmal */
+export const rat = (geraete) => [...new Set(geraete.map((g) => typ(g.typ).rat ?? 'Mähwerk anheben.'))].join(' ');
+const tat = (g) => typ(g.typ).getan ?? (typ(g.typ).gruppe === 'maehen' ? 'gemäht' : 'bearbeitet');
+/** Was mit der Fläche passiert ist. Ist ein Mähwerk dabei, wurde gemäht, darauf verlässt sich die Auswertung. Sonst zählt, was eindeutig ist. */
+export function getan(geraete) {
+  const t = [...new Set(geraete.map(tat))], klar = t.filter((x) => x !== 'bearbeitet');
+  return t.includes('gemäht') ? 'gemäht' : klar.length === 1 ? klar[0] : 'bearbeitet';
+}
+/** So viele Geräte passen höchstens an einen Traktor */
+export const HOECHSTENS = 4;
+const PLATZ = { vorn: 0, mitte: 1, hinten: 2 };
+/** Alle angehängten Geräte, von vorn nach hinten. m: Ergebnis von sauber() */
+export const angehaengt = (m) => [m.aktiv, ...m.dazu].map((id) => m.geraete.find((g) => g.id === id)).filter(Boolean).sort((a, b) => PLATZ[a.lage] - PLATZ[b.lage]);
+export const namen = (geraete) => geraete.map((g) => g.name).join(' + ');
 
 /** Grenzen je Maß: [kleinster, größter Wert] in Metern */
 export const GRENZEN = {
@@ -94,7 +106,9 @@ export function sauber(m, alt = {}) {
     if (v < 0) { Object.assign(g, { typ: 'anderes', name: 'Mein Gerät', lage: 'hinten' }); }
     g.laenge = Math.min(.9, Math.abs(v)); traktor[v < 0 ? 'hinten' : 'vorn'] = klemme(Math.abs(v) - g.laenge, [0, 8], 0); traktor.handy = 0; geraete.push(g);
   }
-  return { traktoren, faehrt: traktor.id, traktor, geraete, aktiv: geraete.some((g) => g.id === m?.aktiv) ? m.aktiv : geraete[0].id };
+  // aktiv ist das zuerst gewählte Gerät, dazu sind die weiteren. Bis Version 21 gab es nur aktiv, ältere Versionen fahren dann mit diesem einen.
+  const dran = [...new Set([m?.aktiv, ...(Array.isArray(m?.dazu) ? m.dazu : [])])].filter((id) => geraete.some((g) => g.id === id)).slice(0, HOECHSTENS);
+  return { traktoren, faehrt: traktor.id, traktor, geraete, aktiv: dran[0] ?? geraete[0].id, dazu: dran.slice(1) };
 }
 
 const r2 = (v) => Math.round(v * 100) / 100 || 0;
@@ -106,6 +120,16 @@ const r2 = (v) => Math.round(v * 100) / 100 || 0;
 export function masse(t, g) {
   const versatz = r2(g.lage === 'vorn' ? t.vorn + g.laenge : g.lage === 'hinten' ? -(t.hinten + g.laenge) : g.laenge);
   return { versatz, seite: r2(g.seite - t.handy), breite: g.breite, flaeche: g.wurf ?? g.breite, schlepper: { versatz: t.vorn, seite: r2(-t.handy), breite: t.breite }, zug: g.gezogen && g.laenge > 0 ? { hinten: t.hinten, mitte: r2(-t.handy), laenge: g.laenge, seite: g.seite } : null };
+}
+
+/**
+ * Alle angehängten Geräte zusammen. werke: masse() je Gerät, jedes warnt und arbeitet in seiner eigenen Spur.
+ * flaeche: gemeinsame Breite für Hektar, was sich überlappt zählt einmal. aussen: von ganz links bis ganz rechts, für die Grenze einer umfahrenen Fläche.
+ */
+export function gespannMasse(t, geraete) {
+  const werke = geraete.map((g) => masse(t, g)), streifen = werke.map((w) => [w.seite - w.flaeche / 2, w.seite + w.flaeche / 2]).sort((a, b) => a[0] - b[0]);
+  let flaeche = 0, bis = -Infinity; for (const [l, r] of streifen) { flaeche += Math.max(0, r - Math.max(l, bis)); bis = Math.max(bis, r); }
+  return { werke, schlepper: werke[0].schlepper, flaeche: r2(flaeche), aussen: { breite: r2(bis - streifen[0][0]), seite: r2((bis + streifen[0][0]) / 2) } };
 }
 
 /** Punkt v Meter voraus und s Meter rechts */

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { drin, entpacke, flaeche, her, hin, innenpunkt, vereinfacheRing, weite, weiter } from '../js/geo.js';
 import { Filter } from '../js/ortung.js';
-import { GERAETE, GRUPPEN, geraetOrt, inWorten, liesMeter, masse, Nachlauf, neuesGeraet, sauber, TRAKTOR } from '../js/geraete.js';
+import { angehaengt, GERAETE, gespannMasse, getan, GRUPPEN, geraetOrt, inWorten, liesMeter, masse, Nachlauf, neuesGeraet, rat, sauber, TRAKTOR } from '../js/geraete.js';
 import { skizze } from '../js/skizze.js';
 import { Warner } from '../js/warner.js';
 import { daneben, Erkennung } from '../js/erkennung.js';
@@ -31,7 +31,7 @@ import { NEUES, seit } from '../js/neues.js';
 import { VERSION } from '../js/version.js';
 import { anleitung, umgebung } from '../js/rechte.js';
 import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon } from '../js/landwirte.js';
-import { entfernung, nachGebrauch, sortiert, standort, brauchbar, traktorFuer, zuletztAuf } from '../js/startklar.js';
+import { gespanne, kennung, entfernung, nachGebrauch, sortiert, standort, brauchbar, traktorFuer, zuletztAuf } from '../js/startklar.js';
 import { geraet, nochOffen, sendeWege, wunschText } from '../js/wuensche.js';
 
 test('Neuerungen: oberster Eintrag passt zur Version, Reihenfolge stimmt', () => {
@@ -78,7 +78,7 @@ test('Filter: ein Ausreißer zählt nicht, ein echter Ortswechsel schon', () => 
   f.miss({ x: 200, y: 0, t: 21_000, genau: 4 }); f.miss({ x: 200, y: 0, t: 22_000, genau: 4 }); assert.ok(Math.abs(f.lage(22_000).x - 200) < 1);
 });
 
-const W = { versatz: 0, breite: 3, abstand: 25, sekunden: 6 }, lage = (y, kurs = 0, tempo = 2, x = 0) => ({ x, y, kurs, tempo, genau: 2 });
+const W = { werke: [{ versatz: 0, seite: 0, breite: 3 }], abstand: 25, sekunden: 6 }, lage = (y, kurs = 0, tempo = 2, x = 0) => ({ x, y, kurs, tempo, genau: 2 });
 test('Warnung: einmal ab 25 m, nach dem Umdrehen wieder', () => {
   const w = new Warner(), s = [{ id: 'a', x: 0, y: 100, r: 1 }], neu = [];
   for (let y = 0; y <= 115; y++) if (w.pruefe(lage(y), s, W).neu) neu.push(y);
@@ -91,7 +91,7 @@ test('Warnung: Nachbarbahn bleibt still, Seite und Mähwerksversatz stimmen, sch
   assert.equal(w().pruefe(lage(0), [{ id: 'a', x: 6, y: 15, r: 1 }], W).naechster, null);
   assert.equal(w().pruefe(lage(0), [{ id: 'a', x: -1.5, y: 15, r: 1 }], W).naechster.seite, 'links');
   assert.equal(w().pruefe(lage(0, Math.PI / 2), [{ id: 'a', x: 15, y: -1.5, r: 1 }], W).naechster.seite, 'rechts');
-  assert.equal(w().pruefe(lage(0), [{ id: 'a', x: 0, y: 15, r: 1 }], { ...W, versatz: 4 }).naechster.weg, 10);
+  assert.equal(w().pruefe(lage(0), [{ id: 'a', x: 0, y: 15, r: 1 }], { ...W, werke: [{ versatz: 4, seite: 0, breite: 3 }] }).naechster.weg, 10);
   assert.ok(w().pruefe(lage(0, 0, 6), [{ id: 'a', x: 0, y: 34, r: 1 }], W).neu); assert.ok(!w().pruefe(lage(0, 0, 2), [{ id: 'a', x: 0, y: 34, r: 1 }], W).neu);
 });
 
@@ -268,7 +268,7 @@ test('Geräte: gezogen folgt der Kupplung, geradeaus wie starr, in der Kurve wei
 });
 test('Geräte: jede Art ist vollständig, Gespeichertes wird geprüft, alte Einstellung bleibt am selben Ort', () => {
   assert.equal(new Set(GERAETE.map((g) => g.id)).size, GERAETE.length);
-  for (const a of GERAETE) { assert.ok(GRUPPEN[a.gruppe] && a.name && a.auch && /^(zu|zur|zum) /.test(a.punkt), a.id); const g = { ...neuesGeraet(a.id, 'x'), name: a.name }; assert.deepEqual(sauber({ traktor: TRAKTOR, geraete: [g], aktiv: 'x' }).geraete, [g], a.id); for (const was of ['geraet', 'alles', 'traktor']) assert.ok(!/NaN|undefined|Infinity/.test(skizze(TRAKTOR, g, was)), a.id); }
+  for (const a of GERAETE) { assert.ok(GRUPPEN[a.gruppe] && a.name && a.auch && /^(zu|zur|zum) /.test(a.punkt), a.id); const g = { ...neuesGeraet(a.id, 'x'), name: a.name }; assert.deepEqual(sauber({ traktor: TRAKTOR, geraete: [g], aktiv: 'x' }).geraete, [g], a.id); for (const was of ['geraet', 'alles', 'traktor']) assert.ok(!/NaN|undefined|Infinity/.test(skizze(TRAKTOR, [g], was)), a.id); }
   for (const versatz of [3, 0, .5, -2.5, -.5, 7.5]) { const m = sauber(null, { breite: 4.5, versatz }), x = masse(m.traktor, m.geraete[0]); assert.deepEqual([x.versatz, x.seite, x.breite], [versatz, 0, 4.5]); assert.ok(!m.geraete[0].gemessen); }
   const b = sauber({ traktor: { vorn: 'x', breite: 99 }, geraete: [{ id: 'a', typ: 'gibtsnicht', name: 5, breite: NaN, gezogen: 'ja' }, null], aktiv: 'weg' }); assert.deepEqual([b.traktor.vorn, b.traktor.breite, b.geraete.length, b.geraete[0].typ, b.geraete[0].gezogen, b.aktiv], [3, 4, 1, 'anderes', false, 'a']);
   assert.deepEqual(['3,20', ' 3.2 m', '1e3', '', '3,2,1', '-1'].map(liesMeter), [3.2, 3.2, null, null, null, -1]);
@@ -292,8 +292,32 @@ test('Losfahren: Fläche, Gerät und Traktor werden richtig erraten', () => {
   const fahrten = [{ feld: 'a', start: 2, geraet: 'X' }, { feld: 'a', start: 1, geraetId: 'y' }, { feld: 'b', start: 3, geraetId: 'geloescht', geraet: 'X' }]; assert.deepEqual(['a', 'b', 'c'].map((i) => zuletztAuf(i, fahrten, geraete)), ['x', null, null]);
 });
 test('Warnung: seitliches Gerät warnt nur in seiner Spur, Masten auch vor dem Traktor', () => {
-  const m = { ...masse({ vorn: 3, hinten: 1.5, breite: 2.4, handy: 0 }, { ...neuesGeraet('boeschung', 'b'), breite: 1.6, laenge: 1, seite: 4 }), abstand: 25, sekunden: 6 }, w = (x, y, kat) => new Warner().pruefe({ ...lage(0), genau: 0 }, [{ id: 'a', x, y, r: 1, kat }], m).naechster;
+  const m = { ...gespannMasse({ vorn: 3, hinten: 1.5, breite: 2.4, handy: 0 }, [{ ...neuesGeraet('boeschung', 'b'), breite: 1.6, laenge: 1, seite: 4 }]), abstand: 25, sekunden: 6 }, w = (x, y, kat) => new Warner().pruefe({ ...lage(0), genau: 0 }, [{ id: 'a', x, y, r: 1, kat }], m).naechster;
   assert.equal(w(4, 10).weg, 11.5); assert.equal(w(0, 10), null, 'Stein unter dem Traktor trifft das Gerät nicht'); assert.equal(w(0, 10, 'mast').weg, 6, 'ab der Traktorfront'); assert.equal(w(0, 1, 'mast'), null); assert.ok(w(4, 0, 'mast'), 'am Traktor vorbei, das Gerät kommt noch');
+});
+
+test('Mehrere Geräte: gemeinsame Breite ohne doppelte Überlappung, Reihenfolge, Tätigkeit, alte Stände', () => {
+  const t = { ...TRAKTOR, handy: 0 }, front = neuesGeraet('frontmaehwerk', 'f'), heck = neuesGeraet('heckmaehwerk', 'h'), schmett = neuesGeraet('schmetterling', 's'), egge = neuesGeraet('kreiselegge', 'e'), saat = neuesGeraet('saemaschine', 'd');
+  const b = (...g) => { const m = gespannMasse(t, g); return [m.flaeche, m.aussen.breite, m.aussen.seite]; };
+  assert.deepEqual(b(front), [3, 3, 0]); assert.deepEqual(b(front, schmett), [8.6, 8.6, 0]); assert.deepEqual(b(schmett, front), [8.6, 8.6, 0]); assert.deepEqual(b(front, heck), [5.1, 5.1, 1.05], 'von 1,5 links bis 3,6 rechts');
+  assert.deepEqual(b({ ...front, breite: 1 }, { ...heck, seite: 4 }), [3.8, 5.9, 2.45], 'die Lücke dazwischen ist nicht bearbeitet');
+  assert.deepEqual([getan([front, schmett]), getan([front, neuesGeraet('wender', 'w')]), getan([egge, saat]), getan([egge])], ['gemäht', 'gemäht', 'gesät', 'bearbeitet']); assert.equal(rat([front, schmett]), 'Mähwerk anheben.'); assert.equal(rat([egge, saat]), 'Egge anheben. Sämaschine anheben.');
+  const hof = { traktor: TRAKTOR, geraete: [schmett, front, heck], aktiv: 's', dazu: ['f', 's', 'weg', 'f'] }, m = sauber(hof); assert.deepEqual([m.aktiv, m.dazu, angehaengt(m).map((g) => g.id)], ['s', ['f'], ['f', 's']]); assert.deepEqual(sauber(m), m);
+  assert.deepEqual([sauber({ ...hof, dazu: undefined }).dazu, sauber({ ...hof, aktiv: 'weg' }).aktiv, sauber({ ...hof, dazu: 'x' }).dazu], [[], 'f', []], 'gelöschtes Gerät: das andere bleibt dran');
+  assert.ok(!/NaN|undefined|Infinity/.test(skizze(TRAKTOR, [front, schmett], 'alles')));
+});
+test('Mehrere Geräte: gewarnt wird in jeder Spur und bis das letzte vorbei ist', () => {
+  const t = { ...TRAKTOR, handy: 0 }, m = { ...gespannMasse(t, [neuesGeraet('frontmaehwerk', 'f'), neuesGeraet('schmetterling', 's')]), abstand: 25, sekunden: 6 }, stein = (x, y, kat) => [{ id: 'a', x, y, r: 1, kat }];
+  const w = (x, y, kat) => { const n = new Warner().pruefe({ ...lage(0), genau: 0 }, stein(x, y, kat), m).naechster; return n && [Math.round(n.weg * 10) / 10, n.werke]; };
+  assert.deepEqual(w(0, 20), [15.1, [0, 1]], 'in der Mitte treffen ihn beide, das Frontmähwerk zuerst'); assert.deepEqual(w(4, 20), [22.3, [1]], 'außen nur das Schmetterlingsmähwerk'); assert.equal(w(7, 20), null);
+  assert.deepEqual(w(0, 1), [3.3, [1]], 'vorn vorbei, hinten kommt noch'); assert.equal(w(0, -5), null); assert.deepEqual(w(0, 20, 'mast'), [15.1, [0, 1]]);
+  const warner = new Warner(), neu = []; for (let y = 0; y <= 40; y++) if (warner.pruefe(lage(y), stein(0, 30), m).neu) neu.push(y); assert.deepEqual(neu, [2], 'eine Ansage für beide Geräte, nicht zwei');
+});
+test('Mehrere Geräte: gefahrene Kombinationen kommen wieder', () => {
+  const geraete = ['f', 's', 'w'].map((id) => ({ id, name: id })), f = (start, feld, ...ids) => ({ start, feld, geraetId: ids[0], ...(ids.length > 1 && { geraetIds: ids }) });
+  const fahrten = [f(1, 'a', 'f', 's'), f(2, 'a', 'w'), f(3, 'b', 's', 'f'), f(4, 'c', 'f', 'geloescht'), f(5, 'a', 'w', 'f')];
+  assert.deepEqual(gespanne(fahrten, geraete), [{ ids: ['w', 'f'], zuletzt: 5 }, { ids: ['s', 'f'], zuletzt: 3 }]);
+  assert.deepEqual(['a', 'b', 'c'].map((x) => zuletztAuf(x, fahrten, geraete)), ['f+w', 'f+s', null]); assert.equal(kennung(['x']), 'x');
 });
 
 test('Hinweise: ab dem fünften Mal abschaltbar, neu gezeichnet zählt nicht, zurückholen geht', () => {
