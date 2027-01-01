@@ -7,3 +7,4 @@
 - Teststeine (`test: true`) dürfen nie in einer echten Fahrt auftauchen.
 - Updates starten die App nur neu, wenn keine Fahrt läuft und nichts offen ist (`frei` in `js/app.js`).
 - Fehlerberichte vom Nutzer mit `node werkstatt/bericht.mjs datei.txt` lesen und nie einchecken. Ändert sich ein Kanal in `js/protokoll.js`, auch das Skript anpassen.
+- Flächen nur über `loesche()` in `js/hofblatt.js` löschen, sonst kommen sie im gemeinsamen Hof zurück. Änderungen an `mische()` oder `packe()` immer auch mit `test/hofteilen.test.js` prüfen: Zwei Handys müssen zur Ruhe kommen.

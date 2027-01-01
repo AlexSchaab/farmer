@@ -1,0 +1,8 @@
+{
+  "name": "ackerlotse-hofspeicher",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "wrangler dev --var ORT: --var APP:http://localhost:8000", "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4.36.0" }
+}

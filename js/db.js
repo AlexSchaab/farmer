@@ -1,5 +1,5 @@
 // Alles bleibt auf dem Gerät, in IndexedDB. Zum schnellen Rechnen liegt eine Kopie im Speicher.
-const LAGER = ['felder', 'steine', 'fahrten', 'geraeumt', 'kategorien', 'landwirte', 'wuensche']; // was in die Sicherung gehört. geraeumt: { id, am } je geräumtem Stein, damit er beim Austausch nicht wiederkommt. kategorien: eigene, siehe arten.js. weg: gelöscht, der Name bleibt für alte Punkte. landwirte: siehe landwirte.js. wuensche: siehe wuensche.js
+const LAGER = ['felder', 'steine', 'fahrten', 'geraeumt', 'kategorien', 'landwirte', 'wuensche']; // was in die Sicherung gehört. geraeumt: { id, am } je geräumtem Stein, damit er beim Austausch nicht wiederkommt. Mit hof: true sind es gelöschte Flächen und ihre Hindernisse, das gilt nur im gemeinsamen Hof. kategorien: eigene, siehe arten.js. weg: gelöscht, der Name bleibt für alte Punkte. landwirte: siehe landwirte.js. wuensche: siehe wuensche.js
 const ALLE = [...LAGER, 'berichte'];
 let offen;
 function auf() {
@@ -17,16 +17,20 @@ async function tu(lager, art, arbeit) {
 export const bestand = { felder: [], steine: [], fahrten: [], geraeumt: [], kategorien: [], landwirte: [], wuensche: [], berichte: [] };
 let fehler = () => {};
 export const beiFehler = (f) => { fehler = f; };
+let geaendert = () => {};
+/** f() nach jeder Änderung an etwas, das zum gemeinsamen Hof gehört */
+export const beiAenderung = (f) => { geaendert = f; };
+const GETEILT = ['felder', 'steine', 'geraeumt', 'kategorien', 'landwirte'];
 export const neueId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export async function ladeAlles() { for (const l of ALLE) bestand[l] = await tu(l, 'readonly', (t) => t.objectStore(l).getAll()); }
 export function setze(lager, ...dinge) {
   for (const d of dinge) { const i = bestand[lager].findIndex((x) => x.id === d.id); if (i < 0) bestand[lager].push(d); else bestand[lager][i] = d; }
-  return tu(lager, 'readwrite', (t) => { for (const d of dinge) t.objectStore(lager).put(d); }).catch(fehler);
+  return tu(lager, 'readwrite', (t) => { for (const d of dinge) t.objectStore(lager).put(d); }).then((r) => { if (GETEILT.includes(lager)) geaendert(); return r; }).catch(fehler);
 }
 export function entferne(lager, ...ids) {
   const weg = new Set(ids); bestand[lager] = bestand[lager].filter((x) => !weg.has(x.id));
-  return tu(lager, 'readwrite', (t) => { for (const id of ids) t.objectStore(lager).delete(id); }).catch(fehler);
+  return tu(lager, 'readwrite', (t) => { for (const id of ids) t.objectStore(lager).delete(id); }).then((r) => { if (GETEILT.includes(lager)) geaendert(); return r; }).catch(fehler);
 }
 /** Bittet den Browser, die Daten nicht von selbst wegzuräumen */
 export const behalte = () => navigator.storage?.persist?.().catch(() => false);
@@ -46,14 +50,22 @@ export function pruefeSicherung(text) {
   return d;
 }
 export async function spieleEin(text) {
-  const d = pruefeSicherung(text); for (const l of LAGER) if (d[l]?.length) await setze(l, ...d[l]);
-  const zurueck = new Set(d.steine.flatMap((s) => [s.id, ...(s.auch ?? [])])), doch = bestand.geraeumt.filter((g) => zurueck.has(g.id)); // bewusst zurückgeholt, also nicht mehr geräumt
+  const d = pruefeSicherung(text), jetzt = Date.now(), vermerkt = new Map(bestand.geraeumt.map((g) => [g.id, g.am]));
+  // Bewusst zurückgeholt: gilt ab jetzt wieder, sonst verschwindet es beim nächsten Abgleich mit dem gemeinsamen Hof.
+  const gilt = (x, t, feld) => [x.id, ...(x.auch ?? [])].some((i) => vermerkt.get(i) >= t) ? { ...x, [feld]: jetzt } : x;
+  d.felder = d.felder.map((f) => gilt(f, f.geaendert ?? f.am ?? 0, 'geaendert')); d.steine = d.steine.map((s) => gilt(s, s.zuletzt ?? s.am ?? 0, 'zuletzt'));
+  for (const l of LAGER) if (d[l]?.length) await setze(l, ...d[l]);
+  const zurueck = new Set([...d.steine, ...d.felder].flatMap((s) => [s.id, ...(s.auch ?? [])])), doch = bestand.geraeumt.filter((g) => zurueck.has(g.id)); // bewusst zurückgeholt, also nicht mehr geräumt
   if (doch.length) await entferne('geraeumt', ...doch.map((g) => g.id));
   return d;
 }
-/** Speichert das Ergebnis von mische() in einem Zug: entweder alles oder nichts. */
-export async function uebernimm({ steine, felder, geraeumt, kategorien, landwirte, entfernt }) {
-  const dazu = { steine, felder, geraeumt, kategorien, landwirte };
-  await tu(Object.keys(dazu), 'readwrite', (t) => { for (const [l, dinge] of Object.entries(dazu)) for (const d of dinge) t.objectStore(l).put(d); for (const id of entfernt) t.objectStore('steine').delete(id); });
-  for (const l of Object.keys(dazu)) bestand[l] = await tu(l, 'readonly', (t) => t.objectStore(l).getAll());
+/**
+ * Speichert das Ergebnis von mische() in einem Zug: entweder alles oder nichts.
+ * Die Kopie im Speicher ändert sich sofort. So baut, was währenddessen dazukommt, schon auf dem neuen Stand auf.
+ */
+export async function uebernimm({ steine, felder, geraeumt, kategorien, landwirte, entfernt, felderWeg = [] }) {
+  const dazu = { steine, felder, geraeumt, kategorien, landwirte }, raus = { steine: entfernt, felder: felderWeg };
+  for (const [l, dinge] of Object.entries(dazu)) { const m = new Map(bestand[l].map((x) => [x.id, x])); for (const d of dinge) m.set(d.id, d); for (const id of raus[l] ?? []) m.delete(id); bestand[l] = [...m.values()]; }
+  try { await tu(Object.keys(dazu), 'readwrite', (t) => { for (const [l, dinge] of Object.entries(dazu)) for (const d of dinge) t.objectStore(l).put(d); for (const [l, ids] of Object.entries(raus)) for (const id of ids) t.objectStore(l).delete(id); }); } catch (e) { await ladeAlles().catch(() => {}); throw e; }
+  geaendert();
 }

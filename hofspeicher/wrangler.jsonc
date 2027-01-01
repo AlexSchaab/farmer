@@ -1,0 +1,17 @@
+{
+  "name": "ackerlotse-hofspeicher",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // Keine Aufrufprotokolle: Im Kopf jeder Anfrage steht die Adresse des Hofs.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  // APP: nur diese Adresse darf zugreifen. ORT: In dieser Region liegen die Daten.
+  "vars": { "APP": "https://alexschaab.github.io", "ORT": "eu" },
+  "durable_objects": { "bindings": [{ "name": "HOEFE", "class_name": "Hof" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hof"] }],
+  // TEMPO: alle Anfragen je Anschluss. NEU: neue Höfe je Anschluss
+  "ratelimits": [
+    { "name": "TEMPO", "namespace_id": "4712", "simple": { "limit": 120, "period": 60 } },
+    { "name": "NEU", "namespace_id": "4713", "simple": { "limit": 5, "period": 60 } }
+  ]
+}
