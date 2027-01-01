@@ -27,11 +27,12 @@ const mitte = (orte) => ({ x: orte.reduce((s, o) => s + o.x, 0) / orte.length, y
  * geraete, masse: alles, was dran ist, und gespannMasse() dazu, siehe geraete.js. Gilt für die ganze Fahrt, setzeGeraete() berichtigt eine falsche Wahl.
  * beiGeraet(): im Stand auf das Gerät getippt. beiRollt(): Der Schlepper fährt an
  * ziel: vor der Fahrt gewählte Fläche. beiFern({ weg, auf }): Der Standort passt nicht dazu. beiDa(): Er passt.
+ * danach(Kennungen, Ort): Name der Fläche, die nach den schon befahrenen ansteht, oder null
  * beiFeld(feld): auf eine eingetragene Fläche gefahren. beiVorschlag(v), beiRunde(ring): neue Fläche erkannt. beiEnde(bilanz)
  */
 export class Fahrt {
-  constructor({ karte, quelle, test = null, feld = null, landwirt = null, vorschlag, beiFeld, beiVorschlag, beiRunde, beiEnde, protokoll, beiFehlschlag, beiVerboten, geraete = [], masse = null, ziel = null, beiFern, beiDa, auto = false, beiGeraet, beiRollt }) {
-    Object.assign(this, { karte, quelle, test, feld, landwirt, beiFeld, beiEnde, beiVorschlag, beiRunde, protokoll, beiFehlschlag, beiVerboten, geraete, ziel, beiFern, beiDa, auto, beiGeraet, beiRollt, masse: test ? TEST : masse });
+  constructor({ karte, quelle, test = null, feld = null, landwirt = null, vorschlag, beiFeld, beiVorschlag, beiRunde, beiEnde, protokoll, beiFehlschlag, beiVerboten, geraete = [], masse = null, ziel = null, beiFern, beiDa, auto = false, beiGeraet, beiRollt, danach }) {
+    Object.assign(this, { karte, quelle, test, feld, landwirt, beiFeld, beiEnde, beiVorschlag, beiRunde, protokoll, beiFehlschlag, beiVerboten, geraete, ziel, beiFern, beiDa, auto, beiGeraet, beiRollt, danach, masse: test ? TEST : masse });
     this.auf = new Map(); this.getan = geraete.length ? getan(geraete) : 'befahren';
     this.warner = new Warner(); this.weg = []; this.leereBahnen(); this.meter = 0; this.gemerkt = 0; this.lupe = 1; this.strecke = null; this.warnung = null; this.letzteSprache = 0;
     this.id = neueId(); this.start = Date.now(); this.gesichert = Date.now();
@@ -249,7 +250,8 @@ export class Fahrt {
     const titel = this.test ? 'Küchentest' : this.feld?.name ?? (this.meter > 30 ? 'Unbekannte Fläche' : 'Suche Fläche …');
     const g = this.quelle.grob, zustand = this.test ? (this.test === 'schritte' ? `${this.quelle.schritte} Schritte` : 'Virtueller Schlepper') : this.ohneOrt ? this.quelle.verboten ? 'Standort erlauben' : (g ? `GPS noch ungenau, ±${Math.round(g)} m` : 'Warte auf GPS …') : `GPS ±${Math.max(1, Math.round(l.genau))} m`;
     const art = this.test ? 'gut' : this.ohneOrt ? 'schlecht' : l.genau <= 5 ? 'gut' : l.genau <= 12 ? 'mittel' : 'schlecht';
-    const wem = this.landwirt?.name, neu = [titel, zustand, art, wem].join('|'); if (neu !== this.kopfAlt) { this.kopfAlt = neu; this.kopf.replaceChildren(el('b', titel), ...(wem ? [el('span.fuer', `für ${wem}`)] : []), !this.test && this.ohneOrt && this.quelle.verboten ? knopf(zustand, () => this.beiVerboten(), `gps ${art} sperre`) : el(`span.gps.${art}`, zustand)); }
+    if (l && this.danachBei !== (this.feld?.id ?? '')) { this.danachBei = this.feld?.id ?? ''; this.dann = this.danach?.([this.feld?.id, ...[...this.auf].filter(([, m]) => m >= 100).map(([id]) => id)], [l.x, l.y]) ?? null; }
+    const wem = this.landwirt?.name, neu = [titel, zustand, art, wem, this.dann, !!this.feld].join('|'); if (neu !== this.kopfAlt) { this.kopfAlt = neu; this.kopf.replaceChildren(el('b', titel), ...(wem ? [el('span.fuer', `für ${wem}`)] : []), ...(this.dann ? [el('span.fuer', `${this.feld ? 'Danach' : 'Nächste'}: ${this.dann}`)] : []), !this.test && this.ohneOrt && this.quelle.verboten ? knopf(zustand, () => this.beiVerboten(), `gps ${art} sperre`) : el(`span.gps.${art}`, zustand)); }
     const wert = (z, t) => el('span', el('b', z), t);
     const z = [((l?.tempo ?? 0) * 3.6).toFixed(1).replace('.', ','), hektar(this.meter * this.masse.flaeche), String(this.gemerkt)].join('|');
     if (z !== this.zahlenAlt) { this.zahlenAlt = z; const [a, b, c] = z.split('|'); this.zahlen.replaceChildren(wert(a, 'km/h'), wert(b, this.getan), wert(c, 'gemerkt')); }

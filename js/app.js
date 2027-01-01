@@ -16,6 +16,7 @@ import { baueLandwirt, besitzer, fahrtenFuer, flaechenVon, freieFarbe, landFarbe
 import { audio, el, knopf, melde, speicher, stelle, ton, werte } from './kern.js';
 import { erlaube, stand, teileMit } from './mitteilung.js';
 import { umgebung } from './rechte.js';
+import { hakeAb, kurzeWege, lageVon, naechste, planStand, waehle, wegAdressen } from './route.js';
 import { mitteilungKnopf, rechtBlatt, richteRechteEin, standortZeile } from './rechteblatt.js';
 import { NEUES, seit } from './neues.js';
 import { gps } from './ortung.js';
@@ -130,7 +131,7 @@ function willkommen() {
 const hilfeKarte = () => knopf([el('b', 'Wie geht das?'), el('span', 'Kurze Anleitungen zu allem, was die App kann')], hilfeBlatt, 'wunschkarte');
 /** auf: Kennung der Frage, die gleich aufgeklappt ist */
 function hilfeBlatt(auf) {
-  const ziele = { karte: () => { schliesse(); if (ort !== 'karte') oeffneKarte(); }, fahren: () => { schliesse(); losfahren(); }, geraete: geraeteBlatt, landwirte: landwirteBlatt, teilen: austauschBlatt, gemaeht: () => gemaehtBlatt(), einstellungen };
+  const ziele = { karte: () => { schliesse(); if (ort !== 'karte') oeffneKarte(); }, fahren: () => { schliesse(); losfahren(); }, geraete: geraeteBlatt, landwirte: landwirteBlatt, teilen: austauschBlatt, gemaeht: () => gemaehtBlatt(), route: () => planBlatt(), einstellungen };
   zeige('Wie geht das?', el('div.fragen', HILFE.map((h) => el('details', { name: 'hilfe', open: h.id && h.id === auf }, el('summary', h.frage), el('ol', h.schritte.map((s) => el('li', s))), h.ziel && knopf(h.knopf, ziele[h.ziel], 'tippknopf')))), [['Fertig', schliesse, 'haupt'], ['Frage stellen', () => wunschBlatt()]]);
 }
 
@@ -140,13 +141,13 @@ let profil = sauberesProfil(speicher.lies('profil', {}));
 const hofKopf = () => kopf(profil, { beiProfil: profilBlatt, beiEinstellungen: einstellungen, zeichen: bild('mehr') });
 /** Erstes Modul der Startseite. Weitere Module kommen als gleiche Beschreibung in die Liste in start(). */
 function ackerlotse() {
-  const felder = [...bestand.felder].sort((a, b) => (b.zuletzt ?? b.am) - (a.zuletzt ?? a.am)), steine = echteSteine(), j = new Date().getFullYear(), oben = [...wendeKarten(), schritteKarte()].filter(Boolean);
+  const felder = [...bestand.felder].sort((a, b) => (b.zuletzt ?? b.am) - (a.zuletzt ?? a.am)), steine = echteSteine(), j = new Date().getFullYear(), oben = [weiterPlatz(), ...wendeKarten(), schritteKarte()].filter(Boolean);
   return {
     name: 'Ackerlotse', satz: felder.length ? 'Deine Steinkarte' : 'Tippe auf der Karte auf dein erstes Feld', quelle: '© OpenStreetMap-Mitwirkende', vorab: oben.length ? oben : null,
     vorschau: (c) => karte.vorschau(c, felder.length ? alles() : [1000, -1600, 4000, 1400], felder, steine, felder.length ? 1.2 : 6),
     zahlen: felder.length ? [[String(felder.length), felder.length === 1 ? 'Fläche' : 'Flächen'], [hektar(felder.reduce((s, f) => s + qmVon(f), 0)), 'zusammen'], [String(steine.length), steine.length === 1 ? 'Hindernis' : 'Hindernisse']] : [],
-    oeffne: () => oeffneKarte(), start: felder.length || bestand.fahrten.length ? startKarte() : null, haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', () => oeffneKarte()], ['Küchentest', kuechenWahl], ...(felder.length ? [['Gemähte Flächen', () => gemaehtBlatt()]] : []), ['Steine teilen', austauschBlatt], ...(iphoneApp() ? [['Steine einfügen', fuegeEin]] : []), ['Traktor und Geräte', geraeteBlatt]],
-    mehr: [gemaehtKarte(), hilfeKarte(), landTeil(), felder.length > 0 && el('section', el('h2', landwirte().length ? 'Alle Flächen' : 'Deine Flächen'), el('div.flaechen', felder.map((f) => flaechenKarte(f, steine, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); }, wem(f, karte.dunkel))))), jahresBand(jahr(bestand.fahrten, j), j)],
+    oeffne: () => oeffneKarte(), start: felder.length || bestand.fahrten.length ? startKarte() : null, haupt: ['Losfahren', () => losfahren()], taten: [['Karte öffnen', () => oeffneKarte()], ['Küchentest', kuechenWahl], ...(felder.length ? [['Was steht an?', () => planBlatt()], ['Gemähte Flächen', () => gemaehtBlatt()]] : []), ['Steine teilen', austauschBlatt], ...(iphoneApp() ? [['Steine einfügen', fuegeEin]] : []), ['Traktor und Geräte', geraeteBlatt]],
+    mehr: [planEinladung(), gemaehtKarte(), hilfeKarte(), landTeil(), felder.length > 0 && el('section', el('h2', landwirte().length ? 'Alle Flächen' : 'Deine Flächen'), el('div.flaechen', felder.map((f) => flaechenKarte(f, steine, () => { oeffneKarte(); karte.zeige(grenzen(f.teile), undefined, 3); feldBlatt(f); }, wem(f, karte.dunkel))))), jahresBand(jahr(bestand.fahrten, j), j)],
   };
 }
 function start() {
@@ -256,7 +257,7 @@ function feldBlatt(f) {
     n > 0 && el('p', zaehle(einzeln)),
     tippKasten('flaeche'),
     el('p.matt', f.zuletzt ? `Zuletzt befahren am ${datum(f.zuletzt)}` : 'Noch nicht befahren'),
-    el('div.taten', knopf('Hindernisse von Hand setzen', () => steineSetzen(f)), knopf('Grenze anpassen', () => zeichneNeu(f)), knopf('Teilfläche dazunehmen', () => teilDazu(f)), knopf('Umbenennen', () => benenne(f.teile, { feld: f })), knopf(besitzer(f) ? 'Landwirt ändern' : 'Landwirt zuordnen', () => landWahl('Wem gehört die Fläche?', (l) => ordneZu(f, l), besitzer(f)?.id ?? null)), knopf('Löschen', () => loescheFeld(f), 'rot')),
+    el('div.taten', knopf('Weg dorthin', () => wegBlatt(f)), knopf('Hindernisse von Hand setzen', () => steineSetzen(f)), knopf('Grenze anpassen', () => zeichneNeu(f)), knopf('Teilfläche dazunehmen', () => teilDazu(f)), knopf('Umbenennen', () => benenne(f.teile, { feld: f })), knopf(besitzer(f) ? 'Landwirt ändern' : 'Landwirt zuordnen', () => landWahl('Wem gehört die Fläche?', (l) => ordneZu(f, l), besitzer(f)?.id ?? null)), knopf('Löschen', () => loescheFeld(f), 'rot')),
   ], [['Hier losfahren', () => losfahren({ feld: f }), 'haupt'], ['Küchentest', () => kuechenBlatt(f)]], { offen: true });
   wahl = { feld: f }; karte.neu();
 }
@@ -383,7 +384,7 @@ function startKarte() {
 }
 const woKnopf = (v) => knopf([bild('ort'), el('span', el('b', v.titel), el('small', v.text)), el('span', 'Ändern')], woBlatt, `wo${v.da ? ' da' : ''}`, { 'data-stand': `${v.titel}|${v.text}`, 'data-ziel': zielVon(v) }), zielVon = (v) => (v.feld ?? v.hier)?.id ?? '';
 /** Nur neu zeichnen, was sich geändert hat. Sonst träfe ein Tipp ins Leere. */
-function zeigeWo() { const alt = app.querySelector('.startkarte .wo'); if (!alt) return; const v = vorhaben(); if (alt.dataset.stand === `${v.titel}|${v.text}`) return; if (alt.dataset.ziel !== zielVon(v)) frischeStartkarte(); else alt.replaceWith(woKnopf(v)); }
+function zeigeWo() { frischeWeiter(); const alt = app.querySelector('.startkarte .wo'); if (!alt) return; const v = vorhaben(); if (alt.dataset.stand === `${v.titel}|${v.text}`) return; if (alt.dataset.ziel !== zielVon(v)) frischeStartkarte(); else alt.replaceWith(woKnopf(v)); }
 function frischeStartkarte() {
   const alt = app.querySelector('.startkarte'); if (!alt) return;
   const x = alt.querySelector('.gespann').scrollLeft, fokus = alt.contains(document.activeElement), neu = startKarte(); alt.replaceWith(neu);
@@ -414,14 +415,14 @@ function losfahren(plan = vorhaben()) {
 }
 function fahre({ feld: f = null, hier = null, landwirt: wer }) {
   const auto = wer === undefined;
-  fuer = null; vorwahl = null; zurKarte(); audio(); schliesse(); hausStopp(); app.replaceChildren(); merkeGespann();
+  fuer = null; vorwahl = null; zurKarte(); audio(); anstehend = offeneFlaechen(); schliesse(); hausStopp(); app.replaceChildren(); merkeGespann();
   if (stand() === 'default' && !speicher.lies('mitteilungGefragt', false)) { speicher.setze('mitteilungGefragt', true); erlaube(); }
   behalte();
   const geraete = dran(), masse = aktiveMasse(), protokoll = new Protokoll({ art: 'fahrt', minuten: 60, masse: { ...masse, art: geraete.map((g) => g.typ).join('+') } }), gefragt = new Set();
   fahrt = new Fahrt({
     karte, geraete, masse, quelle: gps(gpsMeldung, protokoll), protokoll, beiFehlschlag: () => fehlschlag(protokoll), beiVerboten: standortBlatt, feld: hier, auto, landwirt: auto ? (f ?? hier) && besitzer(f ?? hier) : wer, ziel: werte.ortsfrage ? f : null, beiFern: (d) => frageOrt(f, d, gefragt), beiDa: () => app.querySelector('.frage.ortsfrage')?.remove(),
     beiGeraet: () => geraetWahl({ fahrt: true, danach2: () => { merkeGespann(); fahrt?.setzeGeraete(dran(), aktiveMasse()); } }), beiRollt: () => { if (blatt.querySelector('.geraetwahl')) schliesse(); },
-    beiFeld: (x) => { if (app.querySelector('.frage.ortsfrage')) return; const b = besitzer(x), id = b?.id ?? null; if (id === (fahrt.landwirt?.id ?? null) || gefragt.has(id)) return; gefragt.add(id); frageLandwirt(x, b); }, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz,
+    beiFeld: (x) => { if (app.querySelector('.frage.ortsfrage')) return; const b = besitzer(x), id = b?.id ?? null; if (id === (fahrt.landwirt?.id ?? null) || gefragt.has(id)) return; gefragt.add(id); frageLandwirt(x, b); }, vorschlag: (p) => gebiet?.feldBei(p) ?? null, beiEnde: bilanz, danach: (ohne, p) => naechste(anstehend, { ohne, p })?.feld.name ?? null,
     beiVorschlag: (v) => { ton.gut(); frage(`Neue Fläche: ${ART[v.art]}, ${hektar(flaeche(v.ring))}`, 'Du fährst gerade auf einem Feld, das noch nicht eingetragen ist.', [v.ring]); },
     beiRunde: (ring) => { ton.gut(); frage(`Runde geschlossen: ${hektar(flaeche(ring))}`, 'Du hast eine Fläche umfahren, die noch nicht eingetragen ist.', [ring]); },
   });
@@ -466,7 +467,8 @@ function bilanz(b) {
   }
   const f = b.feld && bestand.felder.find((x) => x.id === b.feld.id), gemerkt = bestand.fahrten.find((x) => x.id === b.id);
   const anders = () => landWahl('Für wen war die Fahrt?', async (l) => { await setze('fahrten', { ...gemerkt, landwirt: l?.id ?? null }); schliesse(); bilanz({ ...b, landwirt: l }); }, b.landwirt?.id ?? null);
-  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), `${b.getan}, grob`), wert(String(b.steine), 'neu gemerkt'), wert(`${min} min`, 'Dauer')), gemerkt && landwirte().length > 0 && el('div.zeile', `Gefahren für ${hofName(b.landwirt)}`, el('div.taten', knopf('Ändern', anders))), b.steine > 0 && tippKasten('bilanz'), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), ...(f && gemerkt?.getan === 'gemäht' ? [['Heute gemähte Flächen', () => gemaehtBlatt()]] : []), klage]);
+  const weiter = weiterNach(f, b.ort && [b.ort.x, b.ort.y]);
+  zeige('Fahrt beendet', [el('div.kacheln', wert(hektar(b.qm), `${b.getan}, grob`), wert(String(b.steine), 'neu gemerkt'), wert(`${min} min`, 'Dauer')), gemerkt && landwirte().length > 0 && el('div.zeile', `Gefahren für ${hofName(b.landwirt)}`, el('div.taten', knopf('Ändern', anders))), weiter, b.steine > 0 && tippKasten('bilanz'), el('p.matt', 'Alles ist auf diesem Gerät gespeichert.')], [['Fertig', schliesse, weiter?.querySelector('.haupt') ? '' : 'haupt'], ...(f ? [['Zur Fläche', () => feldBlatt(f)]] : []), ...(f && gemerkt?.getan === 'gemäht' ? [['Heute gemähte Flächen', () => gemaehtBlatt()]] : []), klage]);
 }
 
 // ---- „Hat nicht geklappt“ ----
@@ -592,12 +594,13 @@ function gemaehtKarte() {
   for (const [vor, wann] of [[0, 'Heute'], [1, 'Gestern']]) { const tag = tagVon(Date.now(), vor), l = gemaehteAm(tag).filter((e) => e.an).map((e) => e.feld); if (l.length) return knopf([el('b', `${wann} gemäht: ${wieViele(l.length)}`), el('span', `${summeHa(l)}. Ansehen und an den schicken, der wendet.`)], () => gemaehtBlatt(tag), 'wunschkarte'); }
   return null;
 }
-const hakenZeile = (f, text, an, tippe) => knopf([el('b.hakenname', el('i.haken', { 'aria-hidden': 'true' }, an ? '✓' : ''), f.name), el('span', text)], tippe, '', { 'aria-pressed': an, 'data-feld': f.id });
+/** zeichen: steht statt des Hakens im Kästchen, etwa eine Nummer */
+const hakenZeile = (f, text, an, tippe, zeichen = '✓') => knopf([el('b.hakenname', el('i.haken', { 'aria-hidden': 'true' }, an ? String(zeichen) : ''), f.name), el('span', text)], tippe, '', { 'aria-pressed': an, 'data-feld': f.id });
 /** Flächen auf der Karte hervorheben, unten bleibt ein kurzes Blatt stehen */
 function zeigeAufKarte(titel, felder, text, knoepfe) {
   if (!felder.length) { melde('Es ist keine Fläche angehakt.'); return; }
   schliesse(); if (ort !== 'karte') oeffneKarte(); const ringe = felder.flatMap((f) => f.teile);
-  zeige(titel, [el('p', text), el('p.matt', 'Die Flächen sind auf der Karte gelb ausgefüllt.')], knoepfe, { offen: true }); wahl = { ringe }; karte.zeige(grenzen(ringe), undefined, 3);
+  zeige(titel, [el('p', text), el('p.matt', `${felder.length === 1 ? 'Die Fläche ist' : 'Die Flächen sind'} auf der Karte gelb ausgefüllt.`)], knoepfe, { offen: true }); wahl = { ringe }; karte.zeige(grenzen(ringe), undefined, 3);
 }
 function gemaehtBlatt(tag = tagVon()) {
   const heute = tagVon(), gestern = tagVon(Date.now(), 1), box = el('div.gemaeht'); let liste = [], nachricht = null, auf = false;
@@ -649,14 +652,87 @@ function wendeBlatt(am) {
   const a = auftraege().find((x) => x.am === am), box = el('div.gemaeht'); if (!a) return;
   const male = () => {
     const l = standVon(a), offen = l.filter((e) => !e.fertig).map((e) => e.feld);
-    box.replaceChildren(el('p.gross', offen.length ? `Noch ${wieViele(offen.length)}, ${summeHa(offen)}` : 'Alles gewendet'), el('div.liste', l.map((e) => hakenZeile(e.feld, [besitzer(e.feld)?.name, hektar(qmVon(e.feld)), e.teil && 'erst zum Teil gemäht', e.fertig && 'gewendet'].filter(Boolean).join(' · '), e.fertig, () => { a.hand[e.feld.id] = !e.fertig; merkeAuftraege(auftraege().map((x) => x.am === am ? a : x)); male(); box.querySelector(`[data-feld="${CSS.escape(e.feld.id)}"]`)?.focus({ preventScroll: true }); }))));
+    box.replaceChildren(el('p.gross', offen.length ? `Noch ${wieViele(offen.length)}, ${summeHa(offen)}` : 'Alles gewendet'), el('div.liste', l.map((e) => hakenZeile(e.feld, [besitzer(e.feld)?.name, hektar(qmVon(e.feld)), e.teil && 'erst zum Teil gemäht', e.fertig && 'gewendet'].filter(Boolean).join(' · '), e.fertig, () => { a.hand[e.feld.id] = !e.fertig; merkeAuftraege(auftraege().map((x) => x.am === am ? a : x)); merkePlan(hakeAb(plan(), e.feld.id, !e.fertig)); male(); box.querySelector(`[data-feld="${CSS.escape(e.feld.id)}"]`)?.focus({ preventScroll: true }); }))));
   };
   male();
-  zeige(`Zu wenden${a.von ? `, von ${a.von}` : ''}`, [el('p', `Gemäht am ${tagText(a.tag)}.`), tippKasten('wenden'), box], [['Auf der Karte zeigen', () => {
+  zeige(`Zu wenden${a.von ? `, von ${a.von}` : ''}`, [el('p', `Gemäht am ${tagText(a.tag)}.`), tippKasten('wenden'), box], [['Weg zur nächsten', () => { const n = naechste(standVon(a).filter((e) => !e.fertig).map((e) => ({ feld: e.feld, liste: am })), { p: meinOrt(), ohne: hierIds() }); if (n) wegBlatt(n.feld); else melde('Hier ist keine weitere Fläche offen.'); }, 'haupt'], ['Auf der Karte zeigen', () => {
     const l = standVon(a), offen = l.filter((e) => !e.fertig), f = (offen.length ? offen : l).map((e) => e.feld);
     zeigeAufKarte(offen.length ? 'Noch zu wenden' : 'Alles gewendet', f, `${wieViele(f.length)}, zusammen ${summeHa(f)}. Tippe auf eine Fläche, um dort loszufahren.`, [['Zur Liste', () => wendeBlatt(am), 'haupt'], ['Fertig', schliesse]]);
-  }, 'haupt'], ['Liste weglegen', () => { merkeAuftraege(auftraege().filter((x) => x.am !== am)); schliesse(); melde('Weggelegt. Die Flächen bleiben auf deiner Karte.', 4500); }]], { zu: wunschZu });
+  }], ['Liste weglegen', () => { merkeAuftraege(auftraege().filter((x) => x.am !== am)); schliesse(); melde('Weggelegt. Die Flächen bleiben auf deiner Karte.', 4500); }]], { zu: wunschZu });
 }
+
+// ---- Was steht an? Nächste Fläche und der Weg dorthin ----
+// Die Liste liegt im Local Storage, gerechnet wird in route.js. Offene Flächen aus einer Liste zum Wenden zählen von selbst mit.
+const plan = () => speicher.lies('route', []), merkePlan = (l) => speicher.setze('route', l), planJetzt = () => planStand(plan(), bestand);
+const offeneFlaechen = () => [...planJetzt().filter((e) => !e.fertig).map((e) => ({ feld: e.feld, liste: null })), ...auftraege().flatMap((a) => standVon(a).filter((e) => !e.fertig).map((e) => ({ feld: e.feld, liste: a.am })))];
+let anstehend = []; // Stand beim letzten Zeichnen. Der Standort kommt zweimal je Sekunde, so oft muss niemand alle Fahrten durchrechnen.
+/** Fläche unter den Füßen als Liste von Kennungen */
+const hierIds = (p = meinOrt()) => p ? bestand.felder.filter((f) => inFlaeche(f, p)).map((f) => f.id) : [];
+const erledige = (id, an) => { merkePlan(hakeAb(plan(), id, an)); merkeAuftraege(auftraege().map((a) => a.felder.some((f) => f.id === id) ? { ...a, hand: { ...a.hand, [id]: an } } : a)); };
+const wegText = (f, { weg, wohin }) => [weg ? `${wieWeit(weg)} Luftlinie${wohin ? ` nach ${wohin}` : ''}` : weg === 0 && 'Du stehst drauf', besitzer(f)?.name, hektar(qmVon(f))].filter(Boolean).join(' · ');
+/** Karte „Als Nächstes“, auf der Startseite und nach einer Fahrt. hier: Fläche, auf der man gerade ist */
+function weiterKarte(n, hier = null) {
+  return el('section.weiter', { 'aria-label': 'Als Nächstes', 'data-stand': `${n.feld.id}|${hier?.id ?? ''}` }, hier && el('small', `Du bist auf „${hier.name}“`), el('h3', 'Als Nächstes'), el('b', n.feld.name), el('span', wegText(n.feld, n)),
+    el('div.tippreihe', knopf('Weg dorthin', () => wegBlatt(n.feld, n), 'haupt'), knopf('Ganze Liste', () => n.liste == null ? planBlatt() : wendeBlatt(n.liste), 'tippknopf')));
+}
+function weiterJetzt() { const p = meinOrt(), ohne = hierIds(p), n = naechste(anstehend, { p, ohne }); return n && weiterKarte(n, bestand.felder.find((f) => f.id === ohne[0])); }
+/** Fester Platz auf der Startseite, damit die Karte kommen und gehen kann, wenn man auf eine andere Fläche fährt. null ohne offene Flächen */
+function weiterPlatz() { anstehend = offeneFlaechen(); return anstehend.length ? el('div.weiterplatz', weiterJetzt()) : null; }
+function frischeWeiter() {
+  const platz = app.querySelector('.weiterplatz'); if (!platz) return; const alt = platz.firstChild, neu = weiterJetzt();
+  if (alt?.dataset.stand !== neu?.dataset.stand) platz.replaceChildren(...[neu].filter(Boolean)); else if (neu) { const a = alt.querySelector('span'), t = neu.querySelector('span').textContent; if (a.textContent !== t) a.textContent = t; } // nur der Text, sonst träfe ein Tipp ins Leere
+}
+/** Nach der Fahrt: wohin jetzt? f: gerade befahrene Fläche. null, wenn nichts anstand */
+function weiterNach(f, p) {
+  const offen = offeneFlaechen(), stand3 = [...planJetzt(), ...auftraege().flatMap(standVon)]; if (!stand3.length) return null;
+  const n = naechste(offen, { p, ohne: f ? [f.id] : [] }), halb = f && offen.some((e) => e.feld.id === f.id);
+  if (!halb && !n) return f && stand3.some((e) => e.feld.id === f.id) ? el('p', 'Damit ist alles erledigt, was anstand.') : null;
+  let fertig = false; const zeile = el('div.gemaeht'), male = () => zeile.replaceChildren(el('div.liste', hakenZeile(f, fertig ? 'Erledigt' : 'Steht noch als offen da. Fertig? Dann antippen.', fertig, () => { fertig = !fertig; erledige(f.id, fertig); male(); })));
+  if (halb) male(); return el('div.weiterplatz', halb && zeile, n && weiterKarte(n));
+}
+/** Solange nichts ansteht, kurz zeigen, dass es das gibt */
+function planEinladung() {
+  if (bestand.felder.length < 2 || anstehend.length) return null; const l = planJetzt();
+  return knopf([el('b', l.length ? 'Alles erledigt' : 'Was steht heute an?'), el('span', l.length ? 'Tippe hier, um neue Flächen einzuplanen.' : 'Such dir die Flächen aus. Die App sagt dir, welche als Nächstes kommt, und zeigt dir den Weg.')], () => l.length ? planWahl(true) : planBlatt(), 'wunschkarte');
+}
+/** Die Liste zum Abhaken. Ohne Liste geht es gleich ans Aussuchen. */
+function planBlatt() {
+  if (!planJetzt().length) return planWahl();
+  const box = el('div.gemaeht'), p = meinOrt();
+  const male = () => {
+    const l = planJetzt(), offen = l.filter((e) => !e.fertig), dran = naechste(offen.map((e) => ({ feld: e.feld, liste: null })), { p, ohne: hierIds(p) })?.feld.id;
+    box.replaceChildren(el('p.gross', offen.length ? `Noch ${wieViele(offen.length)}, ${summeHa(offen.map((e) => e.feld))}` : 'Alles erledigt'), el('div.liste', l.map((e) => hakenZeile(e.feld, [e.fertig ? 'Erledigt' : e.feld.id === dran && 'Als Nächstes', wegText(e.feld, lageVon(e.feld, p))].filter(Boolean).join(' · '), e.fertig, () => { erledige(e.feld.id, !e.fertig); male(); box.querySelector(`[data-feld="${CSS.escape(e.feld.id)}"]`)?.focus({ preventScroll: true }); }))));
+  };
+  male();
+  zeige('Was steht an?', [tippKasten('route'), box], [['Weg zur nächsten', () => { const n = naechste(planJetzt().filter((e) => !e.fertig).map((e) => ({ feld: e.feld, liste: null })), { p: meinOrt(), ohne: hierIds() }); if (n) wegBlatt(n.feld); else melde('Es steht keine weitere Fläche an.'); }, 'haupt'], ['Flächen ändern', () => planWahl()], ['Liste leeren', () => { merkePlan([]); schliesse(); melde('Die Liste ist leer. Deine Flächen bleiben auf der Karte.', 4500); }]], { zu: wunschZu });
+}
+/** Aussuchen: Die Reihenfolge beim Antippen ist die Reihenfolge beim Fahren. neu: von vorn anfangen */
+function planWahl(neu = false) {
+  if (!bestand.felder.length) { melde('Trag zuerst eine Fläche auf der Karte ein.'); return; }
+  if (neu) merkePlan([]);
+  const p = meinOrt(), box = el('div.gemaeht'), felder = sortiert(bestand.felder, p).map(([f]) => f);
+  const male = (fokus) => {
+    const l = plan().filter((e) => felder.some((f) => f.id === e.id));
+    box.replaceChildren(el('p.gross', l.length ? `${wieViele(l.length)} ausgewählt` : 'Noch nichts ausgewählt'), el('div.liste', felder.map((f) => { const i = l.findIndex((e) => e.id === f.id); return hakenZeile(f, wegText(f, lageVon(f, p)), i >= 0, () => { merkePlan(waehle(plan(), f.id)); male(f.id); }, i + 1); })),
+      ...(l.length > 2 ? [knopf('Nach kurzen Wegen ordnen', () => { merkePlan(kurzeWege(plan(), bestand.felder, p)); male(); melde(p ? 'Geordnet, die nächstgelegene zuerst.' : 'Geordnet, ab der ersten Fläche.'); }, 'tippknopf')] : []));
+    if (fokus) box.querySelector(`[data-feld="${CSS.escape(fokus)}"]`)?.focus({ preventScroll: true });
+  };
+  male();
+  zeige('Welche Flächen stehen an?', [tippKasten('routeWahl'), box], [['Fertig', () => { if (plan().length) planBlatt(); else schliesse(); }, 'haupt']], { zu: wunschZu });
+}
+/** Der Weg zu einer Fläche. Die Karten-App fährt vom jetzigen Ort los, deshalb braucht es hier keinen Standort. lage: bekannte Entfernung, falls gerade keine Ortung läuft */
+function wegBlatt(f, lage = null) {
+  const hier = meinOrt(), l = hier || !lage ? lageVon(f, hier) : lage, a = wegAdressen(f), iphone = umgebung().system === 'iphone';
+  const link = (text, adresse, klasse) => el(`a.${klasse}`, { href: adresse, target: '_blank', rel: 'noopener', onclick: () => { ton.tipp(); setTimeout(() => angekommen(f), 400); } }, text); // das Blatt erst wechseln, wenn der Link schon offen ist
+  zeige(`Weg zu „${f.name}“`, [el('p', wegText(f, l)), !navigator.onLine && el('p.offen', 'Du hast gerade kein Internet. Die Karten-App findet den Weg vielleicht nicht. „Auf meiner Karte zeigen“ geht immer.'), tippKasten('weg'),
+    el('div.wege', iphone ? [link('Mit Apple Karten', a.apple, 'haupt'), link('Mit Google Maps', a.google, 'zweit')] : link('Weg in Google Maps öffnen', a.google, 'haupt'), knopf('Auf meiner Karte zeigen', () => zeigeAufKarte(f.name, [f], wegText(f, l), [['Weg dorthin', () => wegBlatt(f, l), 'haupt'], ['Fertig', schliesse]]), 'zweit')),
+    el('p.matt', 'Die Karten-App plant für Autos und kennt nicht jeden Feldweg. Achte selbst auf enge Wege, niedrige Brücken und Gewichtsgrenzen.')], [], { zu: wunschZu });
+}
+function angekommen(f) {
+  if (fahrt || !blatt.querySelector('.wege')) return;
+  zeige(`Unterwegs zu „${f.name}“`, [el('p', 'Bist du da? Dann tippe auf „Losfahren“, damit dich die App vor Steinen warnt.'), el('p.matt', 'Solange die Karten-App offen ist, warnt Ackerlotse nicht.')], [['Losfahren', () => losfahren(), 'haupt'], ['Weg noch einmal öffnen', () => wegBlatt(f)]], { zu: wunschZu });
+}
+
 /** Android: Datei oder Nachricht kam über das Teilen-Menü, sw.js hat sie abgelegt. */
 async function holeEingang() {
   if (!('caches' in window) || !await caches.has('ackerlotse-eingang')) return;
