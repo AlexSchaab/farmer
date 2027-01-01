@@ -1,6 +1,6 @@
 # Ackerlotse
 
-Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim nächsten Mal rechtzeitig gewarnt werden. Installierbare PWA, offline nutzbar, ohne Konto. Alle Daten bleiben auf dem Gerät, bis man sie selbst teilt. Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Abhängigkeiten, gleiches Gerüst wie Trubel, Bonbuch und ZapBank.
+Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim nächsten Mal rechtzeitig gewarnt werden. Installierbare PWA, offline nutzbar, ohne Konto. Alle Daten bleiben auf dem Gerät, bis man sie selbst teilt oder den Hof gemeinsam nutzt. Reines HTML, CSS und JavaScript ohne Build-Schritt und ohne Abhängigkeiten, gleiches Gerüst wie Trubel, Bonbuch und ZapBank.
 
 „Ackerlotse“ ist ein Arbeitsname.
 
@@ -11,6 +11,8 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 **Küchentest:** Fläche eintragen, „Küchentest“ antippen. Drinnen springt GPS um 10 bis 30 Meter, deshalb zählt die App Schritte und misst die Drehung mit dem Kreisel. Der Kompass stellt nur den Anfang ein und gleicht langsam ab, weil Metall ihn drinnen verbiegt. „Ich stehe am Stein“ stellt den Ort wieder richtig, wenn sich über viele Schritte Fehler summieren. Ein Schritt zählt auf dem Feld als 2, 3,5 oder 6 Meter. Ohne Sensoren, etwa am Rechner, lenkt man mit dem Finger oder den Pfeiltasten.
 
 **Steine teilen:** Ein Gerät schickt einen Link, in dem Steine und Flächen gepackt hinter dem `#` stecken (`alsLink()`), ab 8000 Zeichen eine Datei. Das andere führt zusammen. Es gibt keinen Server, der Teil hinter dem `#` verlässt das Gerät nur in der Nachricht. Auf Android öffnet der Link die App oder Chrome, beide haben dieselben Daten. Installiert nimmt die App Dateien und Nachrichten auch aus dem Teilen-Menü (`share_target`). Änderungen daran holt Chrome erst nach bis zu 24 Stunden, bei geschlossener App, am Ladekabel und im WLAN. Von Hand geht es über `about://webapks`. iOS kennt kein `share_target` und öffnet Links in Safari, das andere Daten hat als die App auf dem Home-Bildschirm. Deshalb geht es dort über „Kopieren“ und „Steine einfügen“. Regeln in `mische()`: Der neuere Stand gewinnt, bis 2,5 Meter Abstand gilt es als derselbe Stein, geräumt gewinnt gegen ältere Treffer. `auch` merkt sich die Kennungen vom anderen Gerät, so ändert zweimal Einlesen nichts. Gelöschte Flächen werden nicht weitergemeldet. Version 6 und älter kennt keine Kategorien und zeigt alles als Stein. Kommt so ein Punkt zurück, bleibt die hier bekannte Kategorie erhalten.
+
+**Gemeinsamer Hof:** „Hof teilen“ hält mehrere Handys von selbst auf demselben Stand. Jedes behält seine eigene Kopie und arbeitet ohne Netz weiter. Der Rechenteil steht in `js/hofteilen.js`, die Blätter in `js/hofblatt.js`, der Speicher ist der Worker in `hofspeicher/`. Das Geheimnis steckt nur im Einladungslink (`#hof=`) und auf den Handys (`ackerlotse.hof`, nicht in der Sicherung). Daraus entstehen Adresse und Schlüssel (HKDF, AES-GCM), der Speicher sieht nur Verschlüsseltes. Geteilt wird, was `packe()` enthält. Eine Runde (`gleicheAb()`) holt den Stand, führt mit `mische(…, { hof: true })` zusammen und legt nur ab, was dort fehlt, sonst schaukeln sich zwei Handys mit eigenen Kennungen auf. Abgeglichen wird beim Öffnen, nach Änderungen und jede Minute, nie während einer Fahrt. Ist ein Blatt offen, geht nur Eigenes raus. Gelöschte Flächen stehen mit `hof: true` in `geraeumt`. Das gilt nur im gemeinsamen Hof, „Steine teilen“ löscht weiterhin keine Flächen. Deshalb Flächen immer mit `loesche()` löschen. Kommt ein Feld in `packe()` dazu, lassen ältere Versionen es beim Ablegen weg. Ist das schlimm, `format` erhöhen, dann warten ältere Apps auf ihr Update.
 
 **Gemähte Flächen:** `js/gemaeht.js` rechnet aus den Fahrten eines Tages, welche Flächen gemäht sind: gefahrene Meter auf der Fläche mal Breite. Unter 15 % gilt sie als nur überfahren, unter 70 % als erst zum Teil gemäht. Es zählen Fahrten mit `getan: 'gemäht'`, bei älteren entscheidet das Gerät. Haken von Hand liegen je Tag im Local Storage unter `ackerlotse.gemaeht`. „Liste senden“ schickt lesbaren Text mit Kartenlinks und dazu das Paket vom Steine-Teilen, nur mit diesen Flächen und mit `wenden` darin. Version 21 und älter überliest `wenden` und führt nur zusammen. Der Empfänger hat die Liste unter `ackerlotse.wenden`, bis er sie weglegt. Beides gehört nicht zur Sicherung.
 
@@ -66,11 +68,13 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/arten.js`: Kategorien, `js/artwahl.js`: Zeichen, Kacheln und Farbwahl dazu
 - `js/mitteilung.js`, `js/update.js`, `sw.js`, `stempel.mjs`: Mitteilungen, Offline-Betrieb, Updates
 - `js/rechteblatt.js`: abgelehnte Rechte noch einmal erfragen oder den Weg in die Einstellungen zeigen, `js/rechte.js`: die Anleitungen je Gerät
+- `js/hofteilen.js`, `js/hofblatt.js`: gemeinsamer Hof, Rechenteil und Oberfläche
 - `js/austausch.js`: Steine und Flächen packen, prüfen, zusammenführen, `js/datei.js`: Teilen-Menü oder Download
 - `js/gemaeht.js`: gemähte Flächen eines Tages und Liste zum Wenden
 - `js/route.js`: nächste Fläche und der Weg dorthin
 - `js/teilen.js`: QR-Code und Link zum Weitergeben, fest auf `https://alexschaab.github.io/farmer/`
 - `daten/gebiet.json`: Karte und vorerkannte Felder, gebaut von `werkstatt/gebiet.py`
+- `hofspeicher/`: Cloudflare Worker für den gemeinsamen Hof, eigene `README.md`. Gehört nicht zur App
 - `briefkasten/`: Cloudflare Worker, der Rückmeldungen als Issue ablegt, eigene `README.md`. Gehört nicht zur App
 
 ## Neues Modul
