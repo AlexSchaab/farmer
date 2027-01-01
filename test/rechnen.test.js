@@ -14,6 +14,7 @@ import { art, auswahl, baueKategorie, warnName, zaehle } from '../js/arten.js';
 import { bestand } from '../js/db.js';
 import { alsLink, auspacken, lies, mische, packe } from '../js/austausch.js';
 import { GANZ, gemaehtAm, hake, letzteTage, neuerAuftrag, packeGemaeht, tagVon, wasGetan, wendeStand, wendeText } from '../js/gemaeht.js';
+import { hakeAb, kurzeWege, lageVon, naechste, planStand, waehle, wegAdressen } from '../js/route.js';
 import { pruefeSicherung } from '../js/db.js';
 import { jahr, licht, sauberesProfil, sonne, vorTagen } from '../js/hof.js';
 
@@ -366,4 +367,20 @@ test('Austausch als Link: kommt aus der ganzen Nachricht heil an, zu groß wird 
   assert.match(link, /^https:\/\/hof\.example\/#s=[\w-]+$/); assert.equal(await auspacken(`Steine von Jörg:\n${link}\nGruß`), t); assert.equal(await auspacken(t), t);
   await assert.rejects(auspacken(link.slice(0, -20)), /nicht vollständig/); await assert.rejects(auspacken('Hallo'), /keine Steine/);
   const viele = (n) => packe({ ...leer(), steine: Array.from({ length: n }, (_, i) => st(crypto.randomUUID(), zufall() * 3000, 1.7e12 + i * 7919)) }); assert.ok(await alsLink(viele(100), 'x')); assert.equal(await alsLink(viele(900), 'x'), null);
+});
+
+test('Was steht an: Reihenfolge, Abhaken durch Fahren oder Antippen, dann das Wenden nach Nähe', () => {
+  const feld = (id, x) => ({ id, name: id, teile: [[[x, 0], [x + 100, 0], [x + 100, 100], [x, 100]]] }), felder = [feld('a', 0), feld('b', 1000), feld('c', 300)];
+  const weg = Array.from({ length: 110 }, (_, i) => [5 + Math.floor(i / 11) * 10, (i % 11) * 9.9 + .5]), fahrt = (start) => ({ id: `r${start}`, start, ende: start + 9, breite: 10, weg });
+  let plan = waehle(waehle(waehle([], 'a', 100), 'b', 100), 'c', 100); const offen = (fahrten = [], p = plan) => planStand(p, { fahrten, felder }).filter((e) => !e.fertig).map((e) => ({ feld: e.feld, liste: null }));
+  assert.deepEqual(offen().map((e) => e.feld.id), ['a', 'b', 'c']); assert.deepEqual(offen([fahrt(200)]).map((e) => e.feld.id), ['b', 'c']); assert.equal(offen([fahrt(50)]).length, 3, 'vorher gefahren zählt nicht');
+  assert.deepEqual(offen([fahrt(200)], hakeAb(hakeAb(plan, 'a', false), 'b', true)).map((e) => e.feld.id), ['a', 'c']); assert.equal(offen([], [...plan, { id: 'weg', am: 1 }]).length, 3);
+  const n = naechste(offen(), { p: [50, 50], ohne: ['a'] }); assert.deepEqual([n.feld.id, n.weg, n.wohin], ['b', 950, 'Osten']);
+  const wenden = felder.slice(1).map((f) => ({ feld: f, liste: 7 })); assert.equal(naechste(wenden, { p: [50, 50] }).feld.id, 'c'); assert.equal(naechste(wenden).weg, null); assert.equal(naechste([...wenden, ...offen()], { p: [320, 50] }).feld.id, 'a'); assert.equal(naechste(offen(), { ohne: ['a', 'b', 'c'] }), null);
+  assert.deepEqual(kurzeWege(plan, felder).map((e) => e.id), ['a', 'c', 'b']); assert.deepEqual(kurzeWege(plan, felder, [1200, 50]).map((e) => e.id), ['b', 'c', 'a']); plan = waehle(plan, 'b'); assert.deepEqual(plan.map((e) => e.id), ['a', 'c']);
+  assert.equal(lageVon(felder[0], [50, 900]).wohin, 'Süden'); assert.equal(lageVon(felder[1], [0, 1100]).wohin, 'Südosten'); assert.equal(lageVon(felder[0], [50, 50]).weg, 0);
+});
+test('Weg dorthin: Adressen mit Breite vor Länge, mitten auf der größten Teilfläche', () => {
+  const [x, y] = hin(7.9, 50.56), q = (r) => [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]], f = { teile: [q(1).map(([a, b]) => [a + 900, b]), q(50)] };
+  assert.deepEqual(wegAdressen(f), { google: 'https://www.google.com/maps/dir/?api=1&destination=50.56000%2C7.90000&travelmode=driving', apple: 'https://maps.apple.com/directions?destination=50.56000,7.90000&mode=driving' });
 });

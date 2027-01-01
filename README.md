@@ -14,6 +14,8 @@ Steinkarte für Landwirte: Fläche antippen, beim Mähen auf STEIN tippen, beim 
 
 **Gemähte Flächen:** `js/gemaeht.js` rechnet aus den Fahrten eines Tages, welche Flächen gemäht sind: gefahrene Meter auf der Fläche mal Breite. Unter 15 % gilt sie als nur überfahren, unter 70 % als erst zum Teil gemäht. Es zählen Fahrten mit `getan: 'gemäht'`, bei älteren entscheidet das Gerät. Haken von Hand liegen je Tag im Local Storage unter `ackerlotse.gemaeht`. „Liste senden“ schickt lesbaren Text mit Kartenlinks und dazu das Paket vom Steine-Teilen, nur mit diesen Flächen und mit `wenden` darin. Version 21 und älter überliest `wenden` und führt nur zusammen. Der Empfänger hat die Liste unter `ackerlotse.wenden`, bis er sie weglegt. Beides gehört nicht zur Sicherung.
 
+**Was steht an:** `js/route.js` bestimmt die nächste Fläche und baut die Adressen für Google Maps und Apple Karten, der Start ist dort immer der jetzige Ort. Die Liste liegt im Local Storage unter `ackerlotse.route` als `[{ id, am, hand }]` in Fahrreihenfolge. Fertig ist eine Fläche, wenn sie seit `am` zu 70 % befahren oder von Hand abgehakt ist. Zuerst kommt die eigene Liste, danach offene Flächen aus Listen zum Wenden, die nächstgelegene zuerst.
+
 **Kategorien:** Die Vorauswahl steht in `js/arten.js`, eigene liegen in `kategorien`. Jeder Punkt trägt seine Kategorie in `kat`, ohne Angabe ist es ein Stein. Kennungen der Vorauswahl nie ändern, sie stehen in gespeicherten Punkten. Gelöschte eigene Kategorien bleiben mit `weg` erhalten, damit alte Punkte ihren Namen behalten.
 
 **Landwirte:** Kollegen, für die man fährt, liegen in `landwirte` (`js/landwirte.js`). Eine Fläche gehört über `landwirt` zu einem davon, `null` oder ohne Angabe zum eigenen Hof. Hindernisse haben keine eigene Zuordnung, es zählt die Fläche, auf der sie liegen. Die Fahrt merkt sich ihn ebenfalls als `landwirt`: Ohne ausdrückliche Wahl (`auto`) folgt er der Fläche mit den meisten gefahrenen Metern, siehe `hauptfeld()` in `js/fahrt.js`. Gewarnt wird immer vor allen Hindernissen, egal welches Profil gewählt ist. Beim Teilen gehen Name und Farbe mit, die Notiz nicht. Version 10 und älter kennt keine Landwirte und lässt die Angabe weg, hier bleibt sie dann erhalten.
@@ -66,6 +68,7 @@ Die App sucht beim Öffnen, beim Zurückkehren und alle 15 Minuten nach einer ne
 - `js/rechteblatt.js`: abgelehnte Rechte noch einmal erfragen oder den Weg in die Einstellungen zeigen, `js/rechte.js`: die Anleitungen je Gerät
 - `js/austausch.js`: Steine und Flächen packen, prüfen, zusammenführen, `js/datei.js`: Teilen-Menü oder Download
 - `js/gemaeht.js`: gemähte Flächen eines Tages und Liste zum Wenden
+- `js/route.js`: nächste Fläche und der Weg dorthin
 - `js/teilen.js`: QR-Code und Link zum Weitergeben, fest auf `https://alexschaab.github.io/farmer/`
 - `daten/gebiet.json`: Karte und vorerkannte Felder, gebaut von `werkstatt/gebiet.py`
 - `briefkasten/`: Cloudflare Worker, der Rückmeldungen als Issue ablegt, eigene `README.md`. Gehört nicht zur App

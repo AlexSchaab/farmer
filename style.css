@@ -251,3 +251,9 @@ geolocation{justify-self:center;height:54px;padding:0 1.2em;border:1px solid var
 .gemaeht{display:grid;gap:12px}.hakenname{display:flex;align-items:center;gap:12px;text-align:left}.haken{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;border:2px solid var(--matt);font-style:normal;font-size:17px;font-weight:800}
 [aria-pressed=true] .haken{background:var(--akzent);border-color:var(--akzent);color:var(--aufakzent)}.fragen details>.liste{padding-bottom:14px}.wenden{border:2px solid var(--akzent)}
 .gemaeht .liste button{display:grid;justify-items:start;align-content:center;gap:0}.gemaeht .liste span{padding-left:40px;text-align:left}
+/* Nächste Fläche und der Weg dorthin */
+.weiterplatz{display:grid;gap:10px}.weiterplatz:empty{display:none}
+.weiter{display:grid;gap:4px;padding:16px 18px 18px;border-radius:24px;background:color-mix(in srgb,var(--text) 7%,var(--grund));border:2px solid var(--akzent)}.modul .weiter{margin-top:0;box-shadow:0 10px 26px rgba(0,0,0,.22)}
+.weiter h3{margin:0}.weiter>b{font-size:24px;font-weight:800;line-height:1.15;overflow-wrap:anywhere}.weiter>span,.weiter>small{font-size:15px;color:var(--matt)}.weiter .tippreihe{margin-top:8px}.weiter .haupt{flex:2 1 auto}
+.wege{display:grid;gap:10px}.wege>*{display:grid;place-items:center;text-align:center;text-decoration:none}.wege .haupt{min-height:60px;font-size:20px}.wege .zweit{min-height:54px;border-radius:16px;font-size:17px;color:inherit}
+.anzeige .kopfzeile{flex:1}.anzeige .zahlen{flex:none}
